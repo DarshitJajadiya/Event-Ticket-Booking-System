@@ -19,5 +19,7 @@ export default defineConfig([
   {
     files: ['**/*.test.{js,jsx}', 'src/test/**'],
     languageOptions: { globals: { ...globals.vitest } },
+    // Test helpers are never hot-reloaded, so mixing components and helpers is fine.
+    rules: { 'react-refresh/only-export-components': 'off' },
   },
 ]);
