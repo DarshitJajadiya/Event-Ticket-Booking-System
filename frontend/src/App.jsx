@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider } from './auth/AuthContext';
 import AppLayout from './components/AppLayout';
+import BookingsPage from './pages/BookingsPage';
 import EventsPage from './pages/EventsPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
@@ -16,6 +17,7 @@ export default function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
               <Route path="/events" element={<EventsPage />} />
+              <Route path="/bookings" element={<BookingsPage />} />
             </Route>
           </Route>
           <Route path="*" element={<Navigate to="/events" replace />} />

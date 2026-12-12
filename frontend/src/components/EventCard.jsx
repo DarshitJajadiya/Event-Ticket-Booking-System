@@ -1,4 +1,5 @@
 import Button from './Button';
+import DateTile from './DateTile';
 import { formatCategory, formatEventDate, formatPrice, formatSeatsLeft, hasStarted } from '../events/format';
 
 /** A colour per category, so the grid is easy to scan. */
@@ -17,7 +18,6 @@ const LOW_SEATS = 10;
 export default function EventCard({ event, onBook }) {
   const soldOut = event.seatsAvailable === 0;
   const started = hasStarted(event);
-  const start = new Date(event.startsAt);
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
@@ -25,12 +25,7 @@ export default function EventCard({ event, onBook }) {
         <span className="rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-slate-800">
           {formatCategory(event.category)}
         </span>
-        <div className="rounded-xl bg-white px-3 py-1.5 text-center leading-tight shadow-sm" aria-hidden="true">
-          <span className="block text-xs font-semibold uppercase text-accent-500">
-            {start.toLocaleString('en-IN', { month: 'short' })}
-          </span>
-          <span className="block text-xl font-bold text-slate-900">{start.getDate()}</span>
-        </div>
+        <DateTile iso={event.startsAt} />
         {(soldOut || started) && (
           <span className="absolute top-3 left-3 rounded-full bg-slate-900/85 px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-white">
             {started ? 'Started' : 'Sold out'}
