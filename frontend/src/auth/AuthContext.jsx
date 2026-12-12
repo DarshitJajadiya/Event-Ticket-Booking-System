@@ -60,8 +60,8 @@ export function AuthProvider({ client = api, children }) {
   }, [client]);
 
   const value = useMemo(
-    () => ({ ...session, login, register, logout }),
-    [session, login, register, logout],
+    () => ({ ...session, client, login, register, logout }),
+    [session, client, login, register, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -71,4 +71,9 @@ export function useAuth() {
   const context = useContext(AuthContext);
   if (!context) throw new Error('useAuth must be used inside <AuthProvider>');
   return context;
+}
+
+/** The API client the signed-in session uses (a fake one in tests). */
+export function useApiClient() {
+  return useAuth().client;
 }

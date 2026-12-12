@@ -1,10 +1,10 @@
 import { useId } from 'react';
 
 /**
- * Labelled input whose error (or hint) is linked via aria-describedby,
- * so screen readers announce it with the field.
+ * Labelled input (or select, with as="select") whose error or hint is linked via
+ * aria-describedby, so screen readers announce it with the field.
  */
-export default function FormField({ label, error, hint, className = '', ...inputProps }) {
+export default function FormField({ label, error, hint, className = '', as: Control = 'input', ...inputProps }) {
   const id = useId();
   const messageId = `${id}-message`;
   const message = error || hint;
@@ -14,7 +14,7 @@ export default function FormField({ label, error, hint, className = '', ...input
       <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-slate-700">
         {label}
       </label>
-      <input
+      <Control
         id={id}
         aria-invalid={error ? 'true' : 'false'}
         aria-describedby={message ? messageId : undefined}

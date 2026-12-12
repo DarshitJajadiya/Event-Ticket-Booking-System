@@ -17,7 +17,7 @@ export default defineConfig([
     rules: {
       'no-unused-vars': ['error', { varsIgnorePattern: '^[A-Z_]' }],
       // A context's hook lives next to its provider.
-      'react-refresh/only-export-components': ['error', { allowExportNames: ['useAuth'] }],
+      'react-refresh/only-export-components': ['error', { allowExportNames: ['useAuth', 'useApiClient'] }],
     },
   },
   {
