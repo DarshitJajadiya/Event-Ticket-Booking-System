@@ -17,10 +17,9 @@ A full-stack web application for discovering events, booking tickets, and managi
 ## Technology Stack
 
 **Frontend**
-- React.js
-- HTML5
-- CSS3
-- Tailwind CSS
+- React 19 (Vite)
+- React Router 7
+- Tailwind CSS v4
 
 **Backend**
 - Node.js
@@ -32,9 +31,8 @@ A full-stack web application for discovering events, booking tickets, and managi
 - PostgreSQL
 
 **Testing**
-- Jest
-- Supertest
-- React Testing Library
+- Backend: Jest + Supertest against a real PostgreSQL test database
+- Frontend: Vitest + React Testing Library
 
 **Tools**
 - Git
@@ -179,30 +177,110 @@ Event body (all fields required to create; any subset to update):
 
 ### Frontend Setup
 
+Start the backend first (see above), then in a second terminal:
+
 ```bash
 cd frontend
 npm install
+npm run dev               # http://localhost:5173
 ```
 
-Database configuration and application startup instructions will be documented as the respective modules are implemented.
+Sign in with the admin account from `backend/.env` to manage events, or register a new account
+to browse and book.
 
-## Development
+The Vite dev server forwards `/api` to `http://localhost:5000`, so the browser sees a single origin
+and the `SameSite=Strict` refresh cookie works without any CORS setup. To point it at another API,
+set `VITE_API_PROXY_TARGET`. `npm run build` writes a production build to `frontend/dist`.
 
-The application is organized into separate frontend and backend modules to maintain clear separation of responsibilities.
+#### Pages
 
-The backend handles authentication, event management, ticket bookings, and database operations.
+| Route | Who | What it does |
+|-------|-----|--------------|
+| `/login`, `/register` | Everyone | Sign in or create an account. Fields are checked with the same rules as the API, and server errors show next to the field they belong to. |
+| `/events` | Signed in | Upcoming events as cards (1 to 4 columns depending on screen width). Search by name; filter by venue, category, date range and price. Sold-out and started events are marked and cannot be booked. Booking opens a dialog with a ticket stepper and live total. |
+| `/bookings` | Signed in | Your bookings with Confirmed / Cancelled / Past event badges. Cancel (after confirming) while the event has not started; the booking updates in place. |
+| `/admin` | Admin | Events table (stacked cards on phones). Create, edit (only changed fields are sent), add seats and delete (with a warning that its bookings go too). |
 
-The frontend provides the user interface for interacting with these services.
+#### How the frontend is organised
+
+```text
+frontend/src/
+├── api/          client.js (fetch wrapper + silent token refresh), useApiQuery.js (loading/error/retry)
+├── auth/         AuthContext (session state), form validation, shared form-submit hook
+├── routes/       ProtectedRoute (signed-in and admin-only routes)
+├── pages/        Login, Register, Events, Bookings, Admin
+├── components/   Layout, cards, dialogs, form fields (admin/ holds the admin dialogs)
+├── events/       formatting, search query building, event form rules
+└── test/         test setup, fake API client, fixtures
+```
+
+- **Sessions:** the access token is kept in memory only. On page load the app asks
+  `/api/auth/refresh` for a new one using the httpOnly cookie. When a request returns 401, the
+  client refreshes once (concurrent requests share that refresh) and retries; if that fails, the
+  user is signed out.
+- **Validation** runs in the browser with the same rules and messages as the API, for quick
+  feedback. The server still validates everything.
+- **Responsive and accessible:** designed mobile-first. The navbar collapses into a menu, dialogs
+  become bottom sheets on phones, and the admin table becomes cards. Buttons are at least 44px tall.
+  Form errors are linked to their fields, dialogs trap focus and close with Escape, and status
+  messages are announced to screen readers.
+- **Design:** an original "Seatwise" brand (indigo and coral). The layout uses common ticketing-site
+  patterns such as event cards, search filters and a booking dialog. No other site's branding or
+  assets are used.
 
 ## Testing
 
-Automated tests are used to verify application functionality, business rules, and API behavior.
+```bash
+cd backend && npm test      # 241 tests against a separate PostgreSQL test database
+cd frontend && npm test     # 98 tests with React Testing Library
+```
 
-Refer to [TEST_REPORT.md](TEST_REPORT.md) for test results.
+Both suites have a `test:coverage` script. The frontend also has `npm run lint`. Results,
+coverage and known gaps are in [TEST_REPORT.md](TEST_REPORT.md).
+
+The project was built test-first (Red, Green, Refactor). The commit history shows most features
+as a failing `test:` commit followed by a `feat:` commit that makes it pass, plus a separate
+`refactor:` commit. In a few commits the tests and the code that passes them were committed
+together.
 
 ## Documentation
 
-Additional technical documentation, including database design and API documentation, is maintained in the `docs/` directory.
+The API, database schema, booking rules and authentication flow are documented in the
+[Backend Setup](#backend-setup) section above. Test results are in [TEST_REPORT.md](TEST_REPORT.md).
+
+## My AI Usage
+
+**Tool:** Claude Code (Claude Opus 5.5) in VS Code, used throughout the project. Every
+AI-assisted commit has a `Co-authored-by: Claude` trailer. The chat logs are in [`prompts/`](prompts/).
+
+**How I used it**
+
+- **Backend:** Claude drafted the failing tests for registration (validation, duplicate emails,
+  password hashing, role escalation, concurrent sign-ups) and implemented the features against
+  them. That covered registration, login with refresh-token rotation, role guards and the admin
+  seed, event CRUD and search, and booking, cancelling and adding seats inside transactions with
+  row locks. It also helped me debug a PostgreSQL parameter type error (`42P08`) in the booking insert.
+- **Frontend:** for each feature (API client, authentication, events, bookings, admin) I asked
+  Claude to write the failing tests first, reviewed them, and then had it write the code to make
+  them pass. It also set up the Vite/Tailwind/Vitest project and later found duplicated loading
+  logic across three pages, which became the `useApiQuery` refactor.
+- **Docs:** Claude drafted this README's frontend section and TEST_REPORT.md from the actual test
+  and coverage runs.
+
+**What I did**
+
+- Chose the stack and the order of work, and set the rules: tests before code, one commit per
+  step in the brief's format, mobile-first design, and an original brand rather than a copy of an
+  existing ticketing site.
+- Reviewed the tests and code before every commit, ran the suites, and made every commit myself.
+- Made the product decisions, for example that registration can never create an admin and that
+  the admin is created by a seed script.
+
+**Reflection:** AI made it practical to cover edge cases I might have skipped, such as concurrent
+bookings, refresh-token reuse and stale search responses, and to build an accessible, responsive
+UI quickly. The trade-off is that I had to read everything carefully: code that passes its tests
+can still have the wrong behaviour if the tests ask for the wrong thing, so the reviews of the
+failing tests mattered most.
 
 ## License
 

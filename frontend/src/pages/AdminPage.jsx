@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
-import { useApiClient } from '../auth/AuthContext';
-import Alert from '../components/Alert';
+import { useState } from 'react';
+import { useApiQuery } from '../api/useApiQuery';
 import Button from '../components/Button';
+import ErrorState from '../components/ErrorState';
 import LoadingScreen from '../components/LoadingScreen';
+import Notice from '../components/Notice';
 import AddSeatsDialog from '../components/admin/AddSeatsDialog';
 import DeleteEventDialog from '../components/admin/DeleteEventDialog';
 import EventFormDialog from '../components/admin/EventFormDialog';
@@ -18,42 +19,21 @@ const cell =
   'flex items-start justify-between gap-4 py-1 text-sm before:font-medium before:text-slate-500 before:content-[attr(data-label)] md:table-cell md:px-4 md:py-3 md:align-middle md:before:content-none';
 
 export default function AdminPage() {
-  const client = useApiClient();
-  const [result, setResult] = useState({ status: 'loading', events: [], error: '' });
+  const { status, data, error, reload, setData } = useApiQuery('/events');
   const [dialog, setDialog] = useState(null); // { type: 'create' | 'edit' | 'seats' | 'delete', event? }
   const [notice, setNotice] = useState('');
 
-  const fetchEvents = useCallback(
-    () =>
-      client
-        .get('/events')
-        .then(
-          ({ events }) => ({ status: 'ready', events, error: '' }),
-          (error) => ({ status: 'error', events: [], error: error.message }),
-        )
-        .then(setResult),
-    [client],
-  );
-
-  useEffect(() => {
-    fetchEvents();
-  }, [fetchEvents]);
-
-  function retry() {
-    setResult((current) => ({ ...current, status: 'loading' }));
-    fetchEvents();
-  }
+  const events = data?.events ?? [];
 
   /** Applies a change to the list, closes the dialog and announces it. */
   function finish(change, message) {
-    setResult((current) => ({ ...current, events: change(current.events).sort(bySoonest) }));
+    setData((current) => ({ events: change(current.events).sort(bySoonest) }));
     setDialog(null);
     setNotice(message);
   }
 
   const replace = (saved) => (events) => events.map((e) => (e.id === saved.id ? saved : e));
   const close = () => setDialog(null);
-  const { status, events, error } = result;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
@@ -67,23 +47,12 @@ export default function AdminPage() {
         </Button>
       </div>
 
-      {notice && (
-        <p role="status" className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          {notice}
-        </p>
-      )}
+      <Notice>{notice}</Notice>
 
       <div className="mt-6">
         {status === 'loading' && <LoadingScreen message="Loading events…" />}
 
-        {status === 'error' && (
-          <div className="mx-auto max-w-md space-y-4 py-12 text-center">
-            <Alert>{error}</Alert>
-            <Button variant="secondary" onClick={retry}>
-              Try again
-            </Button>
-          </div>
-        )}
+        {status === 'error' && <ErrorState message={error} onRetry={reload} />}
 
         {status === 'ready' && events.length === 0 && (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">

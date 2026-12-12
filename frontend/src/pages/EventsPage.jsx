@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useApiClient } from '../auth/AuthContext';
-import Alert from '../components/Alert';
+import { useState } from 'react';
+import { useApiQuery } from '../api/useApiQuery';
 import BookingDialog from '../components/BookingDialog';
 import Button from '../components/Button';
+import ErrorState from '../components/ErrorState';
 import EventCard from '../components/EventCard';
 import FormField from '../components/FormField';
 import LoadingScreen from '../components/LoadingScreen';
@@ -10,40 +10,18 @@ import { EVENT_CATEGORIES, formatCategory } from '../events/format';
 import { EMPTY_FILTERS, buildEventsPath, validateFilters } from '../events/search';
 
 export default function EventsPage() {
-  const client = useApiClient();
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [filterErrors, setFilterErrors] = useState({});
   const [showFilters, setShowFilters] = useState(false);
-  const [result, setResult] = useState({ status: 'loading', events: [], error: '' });
-  const [activePath, setActivePath] = useState('/events');
+  const [path, setPath] = useState('/events');
   const [bookingEvent, setBookingEvent] = useState(null);
-  const latestRequest = useRef(0);
+  const { status, data, error, reload, refresh } = useApiQuery(path);
+  const events = data?.events ?? [];
 
-  /** Loads `path`; only the newest request may update the list. */
-  const fetchEvents = useCallback(
-    (path) => {
-      const requestId = ++latestRequest.current;
-      return client
-        .get(path)
-        .then(
-          ({ events }) => ({ status: 'ready', events, error: '' }),
-          (error) => ({ status: 'error', events: [], error: error.message }),
-        )
-        .then((next) => {
-          if (requestId === latestRequest.current) setResult(next);
-        });
-    },
-    [client],
-  );
-
-  useEffect(() => {
-    fetchEvents('/events');
-  }, [fetchEvents]);
-
-  function load(path) {
-    setActivePath(path);
-    setResult((current) => ({ ...current, status: 'loading' }));
-    fetchEvents(path);
+  /** A new path loads by itself; repeating the same search fetches it again. */
+  function load(nextPath) {
+    if (nextPath === path) reload();
+    else setPath(nextPath);
   }
 
   function handleSearch(event) {
@@ -60,7 +38,6 @@ export default function EventsPage() {
   }
 
   const update = (event) => setFilters({ ...filters, [event.target.name]: event.target.value });
-  const { status, events, error } = result;
 
   return (
     <>
@@ -126,14 +103,7 @@ export default function EventsPage() {
       <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8" aria-live="polite">
         {status === 'loading' && <LoadingScreen message="Loading events…" />}
 
-        {status === 'error' && (
-          <div className="mx-auto max-w-md space-y-4 py-12 text-center">
-            <Alert>{error}</Alert>
-            <Button variant="secondary" onClick={() => load(activePath)}>
-              Try again
-            </Button>
-          </div>
-        )}
+        {status === 'error' && <ErrorState message={error} onRetry={reload} />}
 
         {status === 'ready' && events.length === 0 && (
           <div className="mx-auto max-w-md py-16 text-center">
@@ -161,7 +131,7 @@ export default function EventsPage() {
           event={bookingEvent}
           onClose={() => setBookingEvent(null)}
           // Refresh quietly in the background so the seats left stay accurate.
-          onBooked={() => fetchEvents(activePath)}
+          onBooked={refresh}
         />
       )}
     </>

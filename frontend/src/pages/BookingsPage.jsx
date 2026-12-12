@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { Link } from 'react-router';
+import { useApiQuery } from '../api/useApiQuery';
 import { useApiClient } from '../auth/AuthContext';
 import Alert from '../components/Alert';
 import Button from '../components/Button';
 import DateTile from '../components/DateTile';
+import ErrorState from '../components/ErrorState';
 import LoadingScreen from '../components/LoadingScreen';
 import Modal from '../components/Modal';
+import Notice from '../components/Notice';
 import { formatEventDate, formatPrice, formatTickets } from '../events/format';
 
 const BOOKED_ON = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -18,65 +21,30 @@ function bookingStatus(booking) {
 }
 
 export default function BookingsPage() {
-  const client = useApiClient();
-  const [result, setResult] = useState({ status: 'loading', bookings: [], error: '' });
+  const { status, data, error, reload, setData } = useApiQuery('/bookings/me');
   const [cancelling, setCancelling] = useState(null);
   const [notice, setNotice] = useState('');
-
-  const fetchBookings = useCallback(
-    () =>
-      client
-        .get('/bookings/me')
-        .then(
-          ({ bookings }) => ({ status: 'ready', bookings, error: '' }),
-          (error) => ({ status: 'error', bookings: [], error: error.message }),
-        )
-        .then(setResult),
-    [client],
-  );
-
-  useEffect(() => {
-    fetchBookings();
-  }, [fetchBookings]);
-
-  function retry() {
-    setResult((current) => ({ ...current, status: 'loading' }));
-    fetchBookings();
-  }
+  const bookings = data?.bookings ?? [];
 
   function handleCancelled(updated) {
-    setResult((current) => ({
-      ...current,
+    setData((current) => ({
       bookings: current.bookings.map((booking) => (booking.id === updated.id ? updated : booking)),
     }));
     setCancelling(null);
     setNotice(`Booking cancelled. ${formatTickets(updated.tickets)} released.`);
   }
 
-  const { status, bookings, error } = result;
-
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">My bookings</h1>
       <p className="mt-1 text-slate-600">Your tickets, newest first. Cancel any time before the event starts.</p>
 
-      {notice && (
-        <p role="status" className="mt-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          {notice}
-        </p>
-      )}
+      <Notice>{notice}</Notice>
 
       <div className="mt-6">
         {status === 'loading' && <LoadingScreen message="Loading your bookings…" />}
 
-        {status === 'error' && (
-          <div className="mx-auto max-w-md space-y-4 py-12 text-center">
-            <Alert>{error}</Alert>
-            <Button variant="secondary" onClick={retry}>
-              Try again
-            </Button>
-          </div>
-        )}
+        {status === 'error' && <ErrorState message={error} onRetry={reload} />}
 
         {status === 'ready' && bookings.length === 0 && (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
