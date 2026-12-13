@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router';
 import { ApiError } from '../api/client';
 import EventsPage from './EventsPage';
-import { makeBooking, makeEvent } from '../test/fixtures';
+import { makeEvent, makeHeldBooking } from '../test/fixtures';
 import { renderWithRoutes, signedInClient } from '../test/utils';
 
 const ROCK = makeEvent({ id: 1, name: 'Rock Night', category: 'concert', seatsAvailable: 42 });
@@ -114,19 +114,22 @@ describe('EventsPage', () => {
     expect(await screen.findByText('2 events')).toBeInTheDocument();
   });
 
-  it('books from a card and refreshes the seats left afterwards', async () => {
+  it('books from a card and refreshes the seats left once they are held for payment', async () => {
     const client = clientWithEvents(
       { events: [ROCK] },
       { events: [{ ...ROCK, seatsAvailable: 41 }] },
     );
-    client.post.mockResolvedValue({ booking: makeBooking({ tickets: 1, totalPrice: 499.5 }) });
+    client.post.mockResolvedValue({ booking: makeHeldBooking({ tickets: 1, totalPrice: 499.5 }) });
     renderEvents(client);
     await screen.findByText('42 seats left');
 
     await userEvent.click(screen.getByRole('button', { name: 'Book tickets for Rock Night' }));
     const dialog = screen.getByRole('dialog', { name: 'Book Rock Night' });
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm booking' }));
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Done' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Continue' }));
+    await userEvent.type(within(dialog).getByLabelText('Your UPI ID'), 'asha@okaxis');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Send payment request' }));
+    await within(dialog).findByLabelText('UTR or transaction ID');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByText('41 seats left')).toBeInTheDocument();

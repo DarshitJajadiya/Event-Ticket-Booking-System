@@ -28,7 +28,7 @@ describe('toCsv', () => {
 });
 
 describe('bookingsToCsv', () => {
-  it('lists each booking with its event, booker, tickets, amount, status and times', () => {
+  it('lists each booking with its ticket code, event, booker, tickets, amount, status, payment and times', () => {
     const booking = {
       id: 102,
       tickets: 3,
@@ -36,13 +36,18 @@ describe('bookingsToCsv', () => {
       status: 'cancelled',
       bookedAt: '2026-12-10T09:30:00.000Z',
       cancelledAt: '2026-12-11T10:00:00.000Z',
+      payerUpiId: 'ravi@okicici',
+      utr: '412345678901',
+      paidAt: '2026-12-10T09:33:00.000Z',
+      ticketCode: 'K7Q9-XWD3-M2PF',
       user: { id: 3, name: 'Ravi Kumar', email: 'ravi@example.com' },
       event: { id: 7, eventCode: 'ROCK-2031', name: 'Rock Night' },
     };
 
     expect(bookingsToCsv([booking])).toBe(
-      'Booking,Event code,Event,Name,Email,Tickets,Amount,Status,Booked at,Cancelled at\r\n' +
-        '102,ROCK-2031,Rock Night,Ravi Kumar,ravi@example.com,3,1498.50,cancelled,2026-12-10T09:30:00.000Z,2026-12-11T10:00:00.000Z',
+      'Booking,Ticket code,Event code,Event,Name,Email,Tickets,Amount,Status,Payer UPI ID,UTR,Booked at,Paid at,Cancelled at\r\n' +
+        '102,K7Q9-XWD3-M2PF,ROCK-2031,Rock Night,Ravi Kumar,ravi@example.com,3,1498.50,cancelled,ravi@okicici,412345678901,' +
+        '2026-12-10T09:30:00.000Z,2026-12-10T09:33:00.000Z,2026-12-11T10:00:00.000Z',
     );
   });
 });

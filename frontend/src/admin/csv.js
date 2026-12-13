@@ -28,6 +28,7 @@ export function toCsv(columns, rows) {
 
 const BOOKING_COLUMNS = [
   { header: 'Booking', value: (b) => b.id },
+  { header: 'Ticket code', value: (b) => b.ticketCode },
   { header: 'Event code', value: (b) => b.event.eventCode },
   { header: 'Event', value: (b) => b.event.name },
   { header: 'Name', value: (b) => b.user.name },
@@ -36,7 +37,10 @@ const BOOKING_COLUMNS = [
   // Text, so the amount keeps its paise (1498.50, not 1498.5).
   { header: 'Amount', value: (b) => b.totalPrice.toFixed(2) },
   { header: 'Status', value: (b) => b.status },
+  { header: 'Payer UPI ID', value: (b) => b.payerUpiId },
+  { header: 'UTR', value: (b) => b.utr },
   { header: 'Booked at', value: (b) => b.bookedAt },
+  { header: 'Paid at', value: (b) => b.paidAt },
   { header: 'Cancelled at', value: (b) => b.cancelledAt },
 ];
 

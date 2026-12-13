@@ -6,6 +6,7 @@ const { createApp } = require('../../src/app');
 const { db, resetDatabase, closeDatabase } = require('../helpers/db');
 const { createSessions } = require('../helpers/auth');
 const { insertEvent } = require('../helpers/events');
+const { insertBooking } = require('../helpers/bookings');
 
 const app = createApp();
 let sessions;
@@ -38,10 +39,7 @@ describe('DELETE /api/events/:id', () => {
   });
 
   it('removes the event\'s bookings with it', async () => {
-    await db.query('INSERT INTO bookings (user_id, event_id, tickets, total_price) VALUES ($1, $2, 2, 999)', [
-      sessions.userId,
-      eventId,
-    ]);
+    await insertBooking({ userId: sessions.userId, eventId });
 
     await deleteEvent(eventId).expect(204);
 

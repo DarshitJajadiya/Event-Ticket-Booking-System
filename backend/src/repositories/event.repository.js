@@ -143,15 +143,16 @@ async function update(id, fields) {
  * Locks the event row until the surrounding transaction ends, so concurrent
  * bookings for the same event run one after another.
  * @param client a client inside a transaction
- * @returns {{ id, startsAt: Date, seatsAvailable }} or null if it does not exist
+ * @returns {{ id, startsAt: Date, seatsAvailable, ticketPrice: number }} or null if it does not exist
  */
 async function lockById(id, client) {
   const { rows } = await client.query(
-    'SELECT id, starts_at, seats_available FROM events WHERE id = $1 FOR UPDATE',
+    'SELECT id, starts_at, seats_available, ticket_price FROM events WHERE id = $1 FOR UPDATE',
     [id],
   );
-  if (!rows[0]) return null;
-  return { id: rows[0].id, startsAt: rows[0].starts_at, seatsAvailable: rows[0].seats_available };
+  const row = rows[0];
+  if (!row) return null;
+  return { id: row.id, startsAt: row.starts_at, seatsAvailable: row.seats_available, ticketPrice: Number(row.ticket_price) };
 }
 
 /**

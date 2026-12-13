@@ -55,8 +55,19 @@ async function createSessions(app) {
   };
 }
 
+/** Registers and signs in `count` more regular users; returns their Authorization header values. */
+async function createUserAuths(app, count) {
+  const auths = [];
+  for (let i = 1; i <= count; i += 1) {
+    const details = await registerUser(app, { name: `Buyer ${i}`, email: `buyer${i}@example.com` });
+    auths.push(`Bearer ${(await loginUser(app, details)).accessToken}`);
+  }
+  return auths;
+}
+
 module.exports = {
   REFRESH_COOKIE,
+  createUserAuths,
   registerUser,
   loginUser,
   createSessions,

@@ -62,14 +62,16 @@ export default function AdminBookingsPage() {
           type="search"
           name="search"
           aria-label="Search bookings"
-          placeholder="Name, email, event or code"
+          placeholder="Name, email, event or ticket code"
           value={filters.search}
           onChange={update}
         />
         <FormField as="select" label="Status" name="status" value={filters.status} onChange={update}>
           <option value="">All statuses</option>
+          <option value="pending_payment">Awaiting payment</option>
           <option value="confirmed">Confirmed</option>
           <option value="cancelled">Cancelled</option>
+          <option value="expired">Expired</option>
         </FormField>
         <Button type="submit">Search</Button>
       </form>

@@ -46,6 +46,8 @@ coverage/
 *.tmp
 *.temp
 .cache/
+# Emails saved by the development mailer when SMTP is not configured
+backend/tmp/
 
 # ==================================
 # Operating system files

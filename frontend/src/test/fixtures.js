@@ -33,7 +33,13 @@ export function makeBooking(overrides = {}) {
     status: 'confirmed',
     bookedAt: '2026-12-10T09:30:00.000Z',
     cancelledAt: null,
+    expiresAt: '2026-12-10T09:40:00.000Z',
+    paidAt: '2026-12-10T09:33:00.000Z',
+    payerUpiId: 'asha@okaxis',
+    utr: '412345678901',
+    ticketCode: 'K7Q9-XWD3-M2PF',
     canCancel: true,
+    canPay: false,
     event: {
       id: 7,
       eventCode: 'ROCK-2031',
@@ -45,4 +51,20 @@ export function makeBooking(overrides = {}) {
     },
     ...overrides,
   };
+}
+
+const TEN_MINUTES_MS = 10 * 60 * 1000;
+
+/** A booking just made, holding its seats for ten minutes while the user pays. */
+export function makeHeldBooking(overrides = {}) {
+  return makeBooking({
+    status: 'pending_payment',
+    bookedAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + TEN_MINUTES_MS).toISOString(),
+    paidAt: null,
+    utr: null,
+    ticketCode: null,
+    canPay: true,
+    ...overrides,
+  });
 }

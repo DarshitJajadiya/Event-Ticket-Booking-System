@@ -6,7 +6,7 @@ const { createApp } = require('../../src/app');
 const { resetDatabase, closeDatabase } = require('../helpers/db');
 const { createSessions } = require('../helpers/auth');
 const { insertEvent } = require('../helpers/events');
-const { bookTickets, getSeats } = require('../helpers/bookings');
+const { bookTickets, bookAndPay, getSeats } = require('../helpers/bookings');
 
 const app = createApp();
 let sessions;
@@ -35,7 +35,7 @@ describe('POST /api/events/:id/add-seats', () => {
   });
 
   it('re-opens a sold-out event for booking', async () => {
-    await bookTickets(app, eventId, { tickets: 10 }, sessions.userAuth).expect(201);
+    await bookAndPay(app, eventId, 10, sessions.userAuth);
 
     await addSeats({ seats: 5 }).expect(200);
 

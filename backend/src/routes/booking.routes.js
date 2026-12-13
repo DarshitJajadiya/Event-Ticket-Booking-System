@@ -10,6 +10,7 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/me', bookingController.listMine);
+router.post('/:id/pay', bookingController.pay);
 router.post('/:id/cancel', bookingController.cancel);
 
 module.exports = router;

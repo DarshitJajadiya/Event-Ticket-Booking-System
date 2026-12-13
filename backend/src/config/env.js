@@ -19,6 +19,8 @@ const config = {
   env,
   port: Number(process.env.PORT) || 5000,
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  // Where users open the web app, for links in emails. Defaults to the frontend origin.
+  appUrl: process.env.APP_URL || process.env.CORS_ORIGIN || 'http://localhost:5173',
   db: {
     host: process.env.DB_HOST || 'localhost',
     port: Number(process.env.DB_PORT) || 5432,
@@ -45,6 +47,23 @@ const config = {
       // Browsers only accept SameSite=None cookies over HTTPS.
       secure: env === 'production' || process.env.REFRESH_COOKIE_SAME_SITE === 'none',
     },
+  },
+  payments: {
+    // How long a booking holds its seats while the user pays. Always 10 in
+    // tests, which check the hold length.
+    holdMinutes: isTest ? 10 : Number(process.env.PAYMENT_HOLD_MINUTES) || 10,
+  },
+  // Outgoing email (booking confirmations), sent over SMTP when SMTP_USER and
+  // SMTP_PASS are set. Without them, in development, each email is saved as
+  // an HTML file in saveDir instead, so the full flow works with no mail
+  // account. In production without SMTP, emails wait in the outbox.
+  mail: {
+    host: process.env.SMTP_HOST || 'smtp.gmail.com',
+    port: Number(process.env.SMTP_PORT) || 465,
+    user: isTest ? '' : process.env.SMTP_USER,
+    pass: isTest ? '' : process.env.SMTP_PASS,
+    from: process.env.MAIL_FROM || process.env.SMTP_USER,
+    saveDir: isTest || env === 'production' ? '' : path.resolve(__dirname, '../../tmp/emails'),
   },
 };
 

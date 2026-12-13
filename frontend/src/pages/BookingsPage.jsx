@@ -7,12 +7,26 @@ import DateTile from '../components/DateTile';
 import ErrorState from '../components/ErrorState';
 import LoadingScreen from '../components/LoadingScreen';
 import Modal from '../components/Modal';
+import PaymentForm from '../components/PaymentForm';
+import TicketPass from '../components/TicketPass';
 import { formatDay, formatEventSchedule, formatPrice, formatTickets } from '../events/format';
+import { formatCountdown } from '../bookings/payment';
+import { useCountdown } from '../bookings/useCountdown';
 import { useToast } from '../toast/ToastContext';
 
-/** The badge follows the API: canCancel is false once the event has started. */
-function bookingStatus(booking) {
-  if (booking.status === 'cancelled') return { label: 'Cancelled', className: 'bg-slate-100 text-slate-600' };
+const GREY = 'bg-slate-100 text-slate-600';
+
+/**
+ * The badge follows the API: canCancel is false once the event has started.
+ * A hold whose time has run out shows as expired at once, before the server
+ * releases it.
+ */
+function bookingStatus(booking, holdActive) {
+  if (booking.status === 'cancelled') return { label: 'Cancelled', className: GREY };
+  if (booking.status === 'expired' || (booking.status === 'pending_payment' && !holdActive)) {
+    return { label: 'Expired', className: GREY };
+  }
+  if (booking.status === 'pending_payment') return { label: 'Awaiting payment', className: 'bg-amber-50 text-amber-700' };
   if (booking.canCancel) return { label: 'Confirmed', className: 'bg-emerald-50 text-emerald-700' };
   return { label: 'Past event', className: 'bg-amber-50 text-amber-700' };
 }
@@ -21,20 +35,35 @@ export default function BookingsPage() {
   const { status, data, error, reload, setData } = useApiQuery('/bookings/me');
   const toast = useToast();
   const [cancelling, setCancelling] = useState(null);
+  const [paying, setPaying] = useState(null);
+  const [viewingTicket, setViewingTicket] = useState(null);
   const bookings = data?.bookings ?? [];
 
-  function handleCancelled(updated) {
+  function replaceBooking(updated) {
     setData((current) => ({
       bookings: current.bookings.map((booking) => (booking.id === updated.id ? updated : booking)),
     }));
+  }
+
+  function handleCancelled(updated) {
+    replaceBooking(updated);
     setCancelling(null);
     toast.success(`Booking cancelled. ${formatTickets(updated.tickets)} released.`);
+  }
+
+  function handlePaid(updated) {
+    replaceBooking(updated);
+    setPaying(null);
+    setViewingTicket(updated);
+    toast.success('Payment confirmed. Your ticket is ready.');
   }
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">My bookings</h1>
-      <p className="mt-1 text-slate-600">Your tickets, newest first. Cancel any time before the event starts.</p>
+      <p className="mt-1 text-slate-600">
+        Your tickets, newest first. Finish paying within the time shown, and cancel any time before the event starts.
+      </p>
 
       <div className="mt-6">
         {status === 'loading' && <LoadingScreen message="Loading your bookings…" />}
@@ -58,7 +87,7 @@ export default function BookingsPage() {
           <ul className="space-y-4">
             {bookings.map((booking) => (
               <li key={booking.id}>
-                <BookingCard booking={booking} onCancel={setCancelling} />
+                <BookingCard booking={booking} onCancel={setCancelling} onPay={setPaying} onViewTicket={setViewingTicket} />
               </li>
             ))}
           </ul>
@@ -68,15 +97,38 @@ export default function BookingsPage() {
       {cancelling && (
         <CancelDialog booking={cancelling} onClose={() => setCancelling(null)} onCancelled={handleCancelled} />
       )}
+
+      {paying && (
+        <Modal title="Complete payment" onClose={() => setPaying(null)}>
+          <p className="mb-4 text-sm text-slate-600">{`${formatTickets(paying.tickets)} for ${paying.event.name}`}</p>
+          <PaymentForm booking={paying} onPaid={handlePaid} />
+        </Modal>
+      )}
+
+      {viewingTicket && (
+        <Modal title="Your ticket" onClose={() => setViewingTicket(null)}>
+          <p className="font-semibold text-slate-900">{`${formatTickets(viewingTicket.tickets)} for ${viewingTicket.event.name}`}</p>
+          <p className="mb-4 text-sm text-slate-600">
+            {formatEventSchedule(viewingTicket.event.startsAt, viewingTicket.event.endsAt)} · {viewingTicket.event.venue}
+          </p>
+          <TicketPass ticketCode={viewingTicket.ticketCode} />
+        </Modal>
+      )}
     </div>
   );
 }
 
-function BookingCard({ booking, onCancel }) {
+function BookingCard({ booking, onCancel, onPay, onViewTicket }) {
   const headingId = useId();
   const { event } = booking;
-  const badge = bookingStatus(booking);
+  const msLeft = useCountdown(booking.status === 'pending_payment' ? booking.expiresAt : null);
+  const awaitingPayment = booking.canPay && msLeft > 0;
+  const badge = bookingStatus(booking, msLeft > 0);
   const cancelled = booking.status === 'cancelled';
+  const holdOver = booking.status === 'pending_payment' && !awaitingPayment;
+  const canCancel = booking.canCancel && !holdOver;
+  // The ticket stays available until the event ends, for anyone arriving late.
+  const hasTicket = booking.status === 'confirmed' && Boolean(booking.ticketCode) && new Date(event.endsAt) > new Date();
 
   return (
     <article
@@ -100,6 +152,11 @@ function BookingCard({ booking, onCancel }) {
             Booked {formatDay(booking.bookedAt)}
             {booking.cancelledAt && ` · Cancelled ${formatDay(booking.cancelledAt)}`}
           </p>
+          {hasTicket && <p className="font-mono text-xs font-semibold text-slate-700">{`Ticket ${booking.ticketCode}`}</p>}
+          {booking.utr && <p className="text-xs text-slate-500">{`UTR ${booking.utr}`}</p>}
+          {awaitingPayment && (
+            <p className="mt-1 text-sm font-semibold text-amber-700">{`Pay within ${formatCountdown(msLeft)}`}</p>
+          )}
         </div>
       </div>
 
@@ -108,10 +165,24 @@ function BookingCard({ booking, onCancel }) {
           <p className="text-sm text-slate-600">{formatTickets(booking.tickets)}</p>
           <p className="text-lg font-bold text-slate-900">{formatPrice(booking.totalPrice)}</p>
         </div>
-        {booking.canCancel && (
-          <Button variant="secondary" aria-label={`Cancel booking for ${event.name}`} onClick={() => onCancel(booking)}>
-            Cancel
-          </Button>
+        {(awaitingPayment || canCancel || hasTicket) && (
+          <div className="flex flex-wrap justify-end gap-2">
+            {hasTicket && (
+              <Button aria-label={`View ticket for ${event.name}`} onClick={() => onViewTicket(booking)}>
+                View ticket
+              </Button>
+            )}
+            {awaitingPayment && (
+              <Button aria-label={`Complete payment for ${event.name}`} onClick={() => onPay(booking)}>
+                Complete payment
+              </Button>
+            )}
+            {canCancel && (
+              <Button variant="secondary" aria-label={`Cancel booking for ${event.name}`} onClick={() => onCancel(booking)}>
+                Cancel
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </article>

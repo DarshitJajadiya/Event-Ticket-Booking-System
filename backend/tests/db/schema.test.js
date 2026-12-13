@@ -7,6 +7,7 @@
  */
 const { createPool } = require('../../src/db/pool');
 const { runMigrations } = require('../../src/db/migrator');
+const { generateTicketCode } = require('../../src/utils/ticketCode');
 
 const UNIQUE_VIOLATION = '23505';
 const CHECK_VIOLATION = '23514';
@@ -73,9 +74,18 @@ async function insertEvent(overrides = {}) {
   return rows[0];
 }
 
-/** Inserts a booking and returns it. */
+/**
+ * Inserts a booking and returns it. A confirmed booking (the default status)
+ * gets a ticket code unless the overrides give one.
+ */
 async function insertBooking(overrides = {}) {
-  const booking = { tickets: 2, total_price: '998.00', ...overrides };
+  const confirmed = (overrides.status ?? 'confirmed') === 'confirmed';
+  const booking = {
+    tickets: 2,
+    total_price: '998.00',
+    ...(confirmed ? { ticket_code: generateTicketCode() } : {}),
+    ...overrides,
+  };
   const columns = Object.keys(booking);
   const placeholders = columns.map((_, i) => `$${i + 1}`);
   const { rows } = await client.query(
@@ -202,7 +212,7 @@ describe('bookings table', () => {
     ).rejects.toMatchObject({ code: CHECK_VIOLATION });
   });
 
-  it('rejects a status other than confirmed or cancelled', async () => {
+  it('rejects an unknown status', async () => {
     const user = await insertUser();
     const event = await insertEvent();
     await expect(
@@ -215,6 +225,133 @@ describe('bookings table', () => {
     await expect(
       insertBooking({ user_id: user.id, event_id: 999999999 }),
     ).rejects.toMatchObject({ code: FOREIGN_KEY_VIOLATION });
+  });
+});
+
+describe('bookings payment columns', () => {
+  const inTenMinutes = () => new Date(Date.now() + 10 * 60 * 1000);
+
+  async function userAndEvent() {
+    return { user_id: (await insertUser()).id, event_id: (await insertEvent()).id };
+  }
+
+  it('stores a booking awaiting payment with the payer UPI ID and when its hold expires', async () => {
+    const expiresAt = inTenMinutes();
+
+    const booking = await insertBooking({
+      ...(await userAndEvent()),
+      status: 'pending_payment',
+      payer_upi_id: 'asha@okaxis',
+      expires_at: expiresAt,
+    });
+
+    expect(booking).toMatchObject({ status: 'pending_payment', payer_upi_id: 'asha@okaxis', utr: null, paid_at: null });
+    expect(booking.expires_at).toEqual(expiresAt);
+  });
+
+  it('accepts an expired hold', async () => {
+    const booking = await insertBooking({
+      ...(await userAndEvent()),
+      status: 'expired',
+      payer_upi_id: 'asha@okaxis',
+      expires_at: new Date(),
+    });
+
+    expect(booking.status).toBe('expired');
+  });
+
+  it.each([
+    ['without a payer UPI ID', { expires_at: new Date() }],
+    ['without an expiry time', { payer_upi_id: 'asha@okaxis' }],
+  ])('rejects a booking awaiting payment %s', async (_case, fields) => {
+    await expect(
+      insertBooking({ ...(await userAndEvent()), status: 'pending_payment', ...fields }),
+    ).rejects.toMatchObject({ code: CHECK_VIOLATION });
+  });
+
+  it.each([
+    ['a UTR without a payment time', { utr: '123456789012' }],
+    ['a payment time without a UTR', { paid_at: new Date() }],
+  ])('rejects %s', async (_case, fields) => {
+    await expect(insertBooking({ ...(await userAndEvent()), ...fields })).rejects.toMatchObject({
+      code: CHECK_VIOLATION,
+    });
+  });
+
+  it('rejects the same UTR on two bookings', async () => {
+    const ids = await userAndEvent();
+    await insertBooking({ ...ids, utr: '123456789012', paid_at: new Date() });
+
+    await expect(insertBooking({ ...ids, utr: '123456789012', paid_at: new Date() })).rejects.toMatchObject({
+      code: UNIQUE_VIOLATION,
+    });
+  });
+
+  it('allows only one booking awaiting payment per user and event', async () => {
+    const ids = await userAndEvent();
+    const pending = { ...ids, status: 'pending_payment', payer_upi_id: 'asha@okaxis', expires_at: inTenMinutes() };
+    await insertBooking(pending);
+
+    await expect(insertBooking(pending)).rejects.toMatchObject({ code: UNIQUE_VIOLATION });
+  });
+});
+
+describe('bookings ticket code', () => {
+  async function userAndEvent() {
+    return { user_id: (await insertUser()).id, event_id: (await insertEvent()).id };
+  }
+
+  it('stores the ticket code of a confirmed booking', async () => {
+    const booking = await insertBooking({ ...(await userAndEvent()), ticket_code: 'K7Q9-XWD3-M2PF' });
+
+    expect(booking.ticket_code).toBe('K7Q9-XWD3-M2PF');
+  });
+
+  it('rejects a confirmed booking without a ticket code', async () => {
+    await expect(insertBooking({ ...(await userAndEvent()), ticket_code: null })).rejects.toMatchObject({
+      code: CHECK_VIOLATION,
+    });
+  });
+
+  it('keeps the ticket code of a booking cancelled after it was confirmed', async () => {
+    const booking = await insertBooking({
+      ...(await userAndEvent()),
+      status: 'cancelled',
+      cancelled_at: new Date(),
+      ticket_code: 'K7Q9-XWD3-M2PF',
+    });
+
+    expect(booking.ticket_code).toBe('K7Q9-XWD3-M2PF');
+  });
+
+  it('rejects the same ticket code on two bookings', async () => {
+    const ids = await userAndEvent();
+    await insertBooking({ ...ids, ticket_code: 'K7Q9-XWD3-M2PF' });
+
+    await expect(insertBooking({ ...ids, ticket_code: 'K7Q9-XWD3-M2PF' })).rejects.toMatchObject({
+      code: UNIQUE_VIOLATION,
+    });
+  });
+});
+
+describe('email_outbox table', () => {
+  it('stores a queued email as pending, with no attempts yet', async () => {
+    const { rows } = await client.query(
+      `INSERT INTO email_outbox (to_address, subject, text_body, html_body)
+       VALUES ('asha@example.com', 'Your tickets', 'text', '<p>html</p>') RETURNING *`,
+    );
+
+    expect(rows[0]).toMatchObject({ status: 'pending', attempts: 0, last_error: null, sent_at: null, qr_code: null });
+    expect(rows[0].created_at).toBeInstanceOf(Date);
+  });
+
+  it('rejects an unknown status', async () => {
+    await expect(
+      client.query(
+        `INSERT INTO email_outbox (to_address, subject, text_body, html_body, status)
+         VALUES ('asha@example.com', 'Your tickets', 'text', '<p>html</p>', 'lost')`,
+      ),
+    ).rejects.toMatchObject({ code: CHECK_VIOLATION });
   });
 });
 

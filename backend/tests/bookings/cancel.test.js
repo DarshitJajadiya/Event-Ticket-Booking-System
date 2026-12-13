@@ -5,7 +5,7 @@ const { createApp } = require('../../src/app');
 const { db, resetDatabase, closeDatabase } = require('../helpers/db');
 const { createSessions, registerUser, loginUser } = require('../helpers/auth');
 const { insertEvent, daysFromNow } = require('../helpers/events');
-const { bookTickets, cancelBooking, insertBooking, getSeats } = require('../helpers/bookings');
+const { bookTickets, bookAndPay, cancelBooking, insertBooking, getSeats } = require('../helpers/bookings');
 
 const app = createApp();
 let sessions;
@@ -25,8 +25,7 @@ beforeEach(async () => {
   await resetDatabase();
   sessions = await createSessions(app);
   eventId = await insertEvent({ seatsAvailable: 10 });
-  const res = await bookTickets(app, eventId, { tickets: 4 }, sessions.userAuth).expect(201);
-  bookingId = res.body.booking.id;
+  bookingId = (await bookAndPay(app, eventId, 4, sessions.userAuth)).id;
 });
 
 afterAll(closeDatabase);
@@ -52,6 +51,31 @@ describe('POST /api/bookings/:id/cancel', () => {
       await cancel().expect(200);
 
       expect(await getSeats(eventId)).toBe(10);
+    });
+  });
+
+  describe('a booking awaiting payment', () => {
+    it('can be cancelled, which returns its held seats', async () => {
+      const otherEvent = await insertEvent({ seatsAvailable: 10 });
+      const held = await bookTickets(app, otherEvent, { tickets: 3 }, sessions.userAuth).expect(201);
+
+      const res = await cancel(held.body.booking.id);
+
+      expect(res.status).toBe(200);
+      expect(res.body.booking).toMatchObject({ status: 'cancelled', canPay: false, canCancel: false });
+      expect(await getSeats(otherEvent)).toBe(10);
+    });
+  });
+
+  describe('a booking whose payment window has closed', () => {
+    it('returns 409, because its seats were already returned', async () => {
+      const expiredId = await insertBooking({ userId: sessions.userId, eventId, status: 'expired' });
+
+      const res = await cancel(expiredId);
+
+      expect(res.status).toBe(409);
+      expect(res.body.error.message).toBe('This booking has expired');
+      expect(await getSeats(eventId)).toBe(6);
     });
   });
 

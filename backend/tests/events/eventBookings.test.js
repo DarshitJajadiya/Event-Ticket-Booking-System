@@ -6,7 +6,7 @@ const { createApp } = require('../../src/app');
 const { resetDatabase, closeDatabase } = require('../helpers/db');
 const { createSessions, registerUser, loginUser } = require('../helpers/auth');
 const { insertEvent, daysFromNow } = require('../helpers/events');
-const { bookTickets, insertBooking } = require('../helpers/bookings');
+const { bookAndPay, insertBooking, PAYER_UPI_ID } = require('../helpers/bookings');
 
 const app = createApp();
 let sessions;
@@ -35,8 +35,8 @@ afterAll(closeDatabase);
 describe('GET /api/events/:id/bookings', () => {
   it('returns the event and its bookings, newest first, with who booked them', async () => {
     const ravi = await anotherUser('Ravi Kumar', 'ravi@example.com');
-    await bookTickets(app, eventId, { tickets: 2 }, sessions.userAuth).expect(201);
-    await bookTickets(app, eventId, { tickets: 3 }, ravi.auth).expect(201);
+    const ashaBooking = await bookAndPay(app, eventId, 2, sessions.userAuth);
+    const raviBooking = await bookAndPay(app, eventId, 3, ravi.auth);
 
     const res = await eventBookings();
 
@@ -50,6 +50,10 @@ describe('GET /api/events/:id/bookings', () => {
         status: 'confirmed',
         bookedAt: expect.any(String),
         cancelledAt: null,
+        payerUpiId: PAYER_UPI_ID,
+        utr: raviBooking.utr,
+        paidAt: expect.any(String),
+        ticketCode: raviBooking.ticketCode,
         user: { id: ravi.id, name: 'Ravi Kumar', email: 'ravi@example.com' },
       },
       {
@@ -59,6 +63,10 @@ describe('GET /api/events/:id/bookings', () => {
         status: 'confirmed',
         bookedAt: expect.any(String),
         cancelledAt: null,
+        payerUpiId: PAYER_UPI_ID,
+        utr: ashaBooking.utr,
+        paidAt: expect.any(String),
+        ticketCode: ashaBooking.ticketCode,
         user: { id: sessions.userId, name: 'Asha Patel', email: 'user@example.com' },
       },
     ]);

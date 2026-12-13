@@ -8,6 +8,12 @@ async function book(req, res) {
   res.status(201).json({ booking });
 }
 
+/** Confirms a booking with the UTR of the user's UPI payment. */
+async function pay(req, res) {
+  const booking = await bookingService.payBooking(req.params.id, req.user.id, req.body);
+  res.json({ booking });
+}
+
 async function listMine(req, res) {
   const bookings = await bookingService.listUserBookings(req.user.id);
   res.json({ bookings });
@@ -23,4 +29,4 @@ async function cancel(req, res) {
   res.json({ booking });
 }
 
-module.exports = { book, listMine, listForEvent, cancel };
+module.exports = { book, pay, listMine, listForEvent, cancel };

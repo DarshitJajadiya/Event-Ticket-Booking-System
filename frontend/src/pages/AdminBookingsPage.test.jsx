@@ -18,6 +18,10 @@ function adminBooking(overrides = {}) {
     status: 'confirmed',
     bookedAt: '2026-12-10T09:30:00.000Z',
     cancelledAt: null,
+    payerUpiId: 'asha@okaxis',
+    utr: '412345678901',
+    paidAt: '2026-12-10T09:33:00.000Z',
+    ticketCode: 'K7Q9-XWD3-M2PF',
     user: { id: 1, name: 'Asha Patel', email: 'asha@example.com' },
     event: { id: 7, eventCode: 'ROCK-2031', name: 'Rock Night', startsAt: '2031-03-01T13:00:00.000Z' },
     ...overrides,
@@ -31,6 +35,7 @@ const RAVI = adminBooking({
   totalPrice: 250.5,
   status: 'cancelled',
   cancelledAt: '2026-12-11T10:00:00.000Z',
+  ticketCode: 'RAVI-2345-6789',
   user: { id: 3, name: 'Ravi Kumar', email: 'ravi@example.com' },
   event: { id: 8, eventCode: 'JAZZ-2031', name: 'Jazz Brunch', startsAt: '2031-04-01T13:00:00.000Z' },
 });
@@ -59,6 +64,7 @@ describe('AdminBookingsPage', () => {
 
     const ravi = within(table).getByRole('row', { name: /Ravi Kumar/ });
     expect(within(ravi).getByText('#102')).toBeInTheDocument();
+    expect(within(ravi).getByText('RAVI-2345-6789')).toBeInTheDocument();
     expect(within(ravi).getByRole('link', { name: 'Jazz Brunch' })).toHaveAttribute('href', '/admin/events/8');
     expect(within(ravi).getByText('JAZZ-2031')).toBeInTheDocument();
     expect(within(ravi).getByText('ravi@example.com')).toBeInTheDocument();
@@ -66,6 +72,27 @@ describe('AdminBookingsPage', () => {
     expect(within(ravi).getByText('Cancelled')).toBeInTheDocument();
     expect(within(ravi).getByText('10 Dec 2026')).toBeInTheDocument();
     expect(within(within(table).getByRole('row', { name: /Asha Patel/ })).getByText('Confirmed')).toBeInTheDocument();
+  });
+
+  it('shows the payment: UTR and payer UPI ID, or awaiting payment and expired', async () => {
+    const held = adminBooking({ id: 103, status: 'pending_payment', utr: null, paidAt: null, user: { id: 4, name: 'Meera Shah', email: 'meera@example.com' } });
+    const expired = adminBooking({ id: 104, status: 'expired', utr: null, paidAt: null, user: { id: 5, name: 'Kabir Rao', email: 'kabir@example.com' } });
+    renderPage(adminWith([ASHA, held, expired]));
+    const table = await screen.findByRole('table', { name: 'Bookings' });
+
+    const asha = within(table).getByRole('row', { name: /Asha Patel/ });
+    expect(within(asha).getByText('412345678901')).toBeInTheDocument();
+    expect(within(asha).getByText('asha@okaxis')).toBeInTheDocument();
+    expect(within(within(table).getByRole('row', { name: /Meera Shah/ })).getByText('Awaiting payment')).toBeInTheDocument();
+    expect(within(within(table).getByRole('row', { name: /Kabir Rao/ })).getByText('Expired')).toBeInTheDocument();
+  });
+
+  it('filters by every booking status', async () => {
+    renderPage(adminWith([ASHA]));
+    await screen.findByRole('table', { name: 'Bookings' });
+
+    const options = within(screen.getByLabelText('Status')).getAllByRole('option').map((option) => option.textContent);
+    expect(options).toEqual(['All statuses', 'Awaiting payment', 'Confirmed', 'Cancelled', 'Expired']);
   });
 
   it('searches and filters by status on the server', async () => {
