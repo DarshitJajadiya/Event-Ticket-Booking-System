@@ -59,9 +59,33 @@ export function AuthProvider({ client = api, children }) {
     }
   }, [client]);
 
+  /** Changes the signed-in user's name. The email cannot be changed. */
+  const updateProfile = useCallback(
+    async ({ name }) => {
+      const { user } = await client.patch('/users/me', { name });
+      setSession({ status: 'authenticated', user });
+      return user;
+    },
+    [client],
+  );
+
+  /**
+   * Changes the password. The server signs out every other session and starts a
+   * new one here, so the new access token replaces the old one.
+   */
+  const changePassword = useCallback(
+    async ({ currentPassword, newPassword }) => {
+      const { accessToken, user } = await client.put('/users/me/password', { currentPassword, newPassword });
+      client.setAccessToken(accessToken);
+      setSession({ status: 'authenticated', user });
+      return user;
+    },
+    [client],
+  );
+
   const value = useMemo(
-    () => ({ ...session, client, login, register, logout }),
-    [session, client, login, register, logout],
+    () => ({ ...session, client, login, register, logout, updateProfile, changePassword }),
+    [session, client, login, register, logout, updateProfile, changePassword],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

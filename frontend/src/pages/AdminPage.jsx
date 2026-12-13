@@ -3,11 +3,10 @@ import { useApiQuery } from '../api/useApiQuery';
 import Button from '../components/Button';
 import ErrorState from '../components/ErrorState';
 import LoadingScreen from '../components/LoadingScreen';
-import Notice from '../components/Notice';
-import AddSeatsDialog from '../components/admin/AddSeatsDialog';
 import DeleteEventDialog from '../components/admin/DeleteEventDialog';
 import EventFormDialog from '../components/admin/EventFormDialog';
-import { formatCategory, formatEventDate, formatPrice } from '../events/format';
+import { formatCategory, formatEventSchedule, formatPrice } from '../events/format';
+import { useToast } from '../toast/ToastContext';
 
 const bySoonest = (a, b) => new Date(a.startsAt) - new Date(b.startsAt);
 
@@ -20,16 +19,16 @@ const cell =
 
 export default function AdminPage() {
   const { status, data, error, reload, setData } = useApiQuery('/events');
-  const [dialog, setDialog] = useState(null); // { type: 'create' | 'edit' | 'seats' | 'delete', event? }
-  const [notice, setNotice] = useState('');
+  const [dialog, setDialog] = useState(null); // { type: 'create' | 'edit' | 'delete', event? }
+  const toast = useToast();
 
   const events = data?.events ?? [];
 
-  /** Applies a change to the list, closes the dialog and announces it. */
+  /** Applies a change to the list, closes the dialog and confirms it with a toast. */
   function finish(change, message) {
     setData((current) => ({ events: change(current.events).sort(bySoonest) }));
     setDialog(null);
-    setNotice(message);
+    toast.success(message);
   }
 
   const replace = (saved) => (events) => events.map((e) => (e.id === saved.id ? saved : e));
@@ -40,14 +39,12 @@ export default function AdminPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Manage events</h1>
-          <p className="mt-1 text-slate-600">Create, edit and remove upcoming events, and add seats when demand grows.</p>
+          <p className="mt-1 text-slate-600">Create, edit and remove upcoming events. Change seats available from Edit.</p>
         </div>
         <Button onClick={() => setDialog({ type: 'create' })} className="sm:self-auto">
           New event
         </Button>
       </div>
-
-      <Notice>{notice}</Notice>
 
       <div className="mt-6">
         {status === 'loading' && <LoadingScreen message="Loading events…" />}
@@ -67,7 +64,7 @@ export default function AdminPage() {
               <tr>
                 <th scope="col" className="px-4 py-3">Code</th>
                 <th scope="col" className="px-4 py-3">Event</th>
-                <th scope="col" className="px-4 py-3">Starts</th>
+                <th scope="col" className="px-4 py-3">When</th>
                 <th scope="col" className="px-4 py-3">Price</th>
                 <th scope="col" className="px-4 py-3">Seats</th>
                 <th scope="col" className="px-4 py-3 text-right">
@@ -91,9 +88,9 @@ export default function AdminPage() {
                       <span className="block text-xs text-slate-400">{formatCategory(event.category)}</span>
                     </span>
                   </td>
-                  <td data-label="Starts" className={cell}>
+                  <td data-label="When" className={cell}>
                     <time dateTime={event.startsAt} className="text-right md:text-left">
-                      {formatEventDate(event.startsAt)}
+                      {formatEventSchedule(event.startsAt, event.endsAt)}
                     </time>
                   </td>
                   <td data-label="Price" className={cell}>
@@ -108,9 +105,6 @@ export default function AdminPage() {
                     <div className="flex flex-1 flex-wrap justify-end gap-2">
                       <Button variant="secondary" aria-label={`Edit ${event.name}`} onClick={() => setDialog({ type: 'edit', event })}>
                         Edit
-                      </Button>
-                      <Button variant="secondary" aria-label={`Add seats to ${event.name}`} onClick={() => setDialog({ type: 'seats', event })}>
-                        + Seats
                       </Button>
                       <Button
                         variant="ghost"
@@ -137,13 +131,6 @@ export default function AdminPage() {
           event={dialog.event}
           onClose={close}
           onSaved={(saved) => finish(replace(saved), `${saved.name} updated`)}
-        />
-      )}
-      {dialog?.type === 'seats' && (
-        <AddSeatsDialog
-          event={dialog.event}
-          onClose={close}
-          onSaved={(saved, added) => finish(replace(saved), `Added ${added} seats to ${saved.name}`)}
         />
       )}
       {dialog?.type === 'delete' && (

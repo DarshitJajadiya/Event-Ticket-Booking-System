@@ -10,6 +10,7 @@ export function makeEvent(overrides = {}) {
     venue: 'City Arena',
     category: 'concert',
     startsAt: '2031-03-01T13:00:00.000Z',
+    endsAt: '2031-03-01T16:00:00.000Z',
     ticketPrice: 499.5,
     seatsAvailable: 42,
     createdAt: '2026-12-01T10:00:00.000Z',
@@ -35,6 +36,7 @@ export function makeBooking(overrides = {}) {
       venue: 'City Arena',
       category: 'concert',
       startsAt: '2031-03-01T13:00:00.000Z',
+      endsAt: '2031-03-01T16:00:00.000Z',
     },
     ...overrides,
   };

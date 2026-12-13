@@ -15,6 +15,7 @@ export const EMPTY_EVENT_FORM = {
   venue: '',
   category: '',
   startsAt: '',
+  endsAt: '',
   ticketPrice: '',
   seatsAvailable: '',
 };
@@ -35,6 +36,7 @@ export function toEventForm(event) {
     venue: event.venue,
     category: event.category,
     startsAt: toDateTimeLocal(event.startsAt),
+    endsAt: toDateTimeLocal(event.endsAt),
     ticketPrice: String(event.ticketPrice),
     seatsAvailable: String(event.seatsAvailable),
   };
@@ -71,6 +73,13 @@ const CHECKS = {
     if (Number.isNaN(date.getTime())) return 'Start must be a valid date and time';
     return date <= now ? 'Start must be in the future' : '';
   },
+  endsAt(value, now, form) {
+    if (!value) return 'End date and time is required';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'End must be a valid date and time';
+    const start = new Date(form.startsAt);
+    return !Number.isNaN(start.getTime()) && date <= start ? 'End must be after the start' : '';
+  },
   ticketPrice(value) {
     if (value.trim() === '') return 'Ticket price is required';
     const price = Number(value);
@@ -93,7 +102,7 @@ const CHECKS = {
 export function validateEventForm(form, now = new Date()) {
   const errors = {};
   Object.entries(CHECKS).forEach(([field, check]) => {
-    const message = check(form[field] ?? '', now);
+    const message = check(form[field] ?? '', now, form);
     if (message) errors[field] = message;
   });
   return errors;
@@ -107,17 +116,20 @@ export function toEventPayload(form) {
     venue: form.venue.trim(),
     category: form.category,
     startsAt: new Date(form.startsAt).toISOString(),
+    endsAt: new Date(form.endsAt).toISOString(),
     ticketPrice: Number(form.ticketPrice),
     seatsAvailable: Number(form.seatsAvailable),
   };
 }
 
-/** The fields of `payload` that differ from `original` (start times compared as instants). */
+const DATE_FIELDS = ['startsAt', 'endsAt'];
+
+/** The fields of `payload` that differ from `original` (start and end times compared as instants). */
 export function changedFields(original, payload) {
   return Object.fromEntries(
     Object.entries(payload).filter(([field, value]) =>
-      field === 'startsAt'
-        ? new Date(value).getTime() !== new Date(original.startsAt).getTime()
+      DATE_FIELDS.includes(field)
+        ? new Date(value).getTime() !== new Date(original[field]).getTime()
         : value !== original[field],
     ),
   );

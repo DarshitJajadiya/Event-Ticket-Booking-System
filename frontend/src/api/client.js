@@ -1,5 +1,5 @@
 /**
- * Thin wrapper around fetch for the Seatwise API.
+ * Thin wrapper around fetch for the Evently API.
  *
  * - The access token lives in memory only (never localStorage), as the backend expects.
  * - The refresh token is an httpOnly cookie the browser sends to /api/auth itself.
@@ -93,6 +93,7 @@ export function createApiClient({ fetchImpl = (...args) => fetch(...args), onSes
     get: (path) => request('GET', path),
     post: (path, body) => request('POST', path, body),
     put: (path, body) => request('PUT', path, body),
+    patch: (path, body) => request('PATCH', path, body),
     delete: (path) => request('DELETE', path),
     refreshSession,
     getAccessToken: () => accessToken,

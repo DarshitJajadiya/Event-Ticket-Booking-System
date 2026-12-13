@@ -10,9 +10,10 @@ export default function AuthLayout({ title, subtitle, children, footer }) {
       <aside className="relative hidden overflow-hidden bg-gradient-to-br from-brand-900 via-brand-700 to-brand-600 p-12 text-white lg:flex lg:flex-col lg:justify-between">
         <Logo inverted />
         <div className="max-w-md">
-          <p className="text-4xl font-bold leading-tight">Your next night out is a few taps away.</p>
+          <p className="text-4xl font-bold leading-tight">Every event worth showing up for, booked in seconds.</p>
           <p className="mt-4 text-lg text-brand-100">
-            Concerts, comedy, conferences and more. Pick your seats, book in seconds, cancel if plans change.
+            Concerts, sports, conferences, workshops and more. Find what you love, pick your tickets, and cancel
+            if plans change.
           </p>
         </div>
         <div className="pointer-events-none absolute -right-24 -bottom-24 size-96 rounded-full bg-accent-400/20 blur-3xl" aria-hidden="true" />

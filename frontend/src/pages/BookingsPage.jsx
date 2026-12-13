@@ -2,14 +2,13 @@ import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import { useApiQuery } from '../api/useApiQuery';
 import { useApiClient } from '../auth/AuthContext';
-import Alert from '../components/Alert';
 import Button from '../components/Button';
 import DateTile from '../components/DateTile';
 import ErrorState from '../components/ErrorState';
 import LoadingScreen from '../components/LoadingScreen';
 import Modal from '../components/Modal';
-import Notice from '../components/Notice';
-import { formatEventDate, formatPrice, formatTickets } from '../events/format';
+import { formatEventSchedule, formatPrice, formatTickets } from '../events/format';
+import { useToast } from '../toast/ToastContext';
 
 const BOOKED_ON = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -22,8 +21,8 @@ function bookingStatus(booking) {
 
 export default function BookingsPage() {
   const { status, data, error, reload, setData } = useApiQuery('/bookings/me');
+  const toast = useToast();
   const [cancelling, setCancelling] = useState(null);
-  const [notice, setNotice] = useState('');
   const bookings = data?.bookings ?? [];
 
   function handleCancelled(updated) {
@@ -31,15 +30,13 @@ export default function BookingsPage() {
       bookings: current.bookings.map((booking) => (booking.id === updated.id ? updated : booking)),
     }));
     setCancelling(null);
-    setNotice(`Booking cancelled. ${formatTickets(updated.tickets)} released.`);
+    toast.success(`Booking cancelled. ${formatTickets(updated.tickets)} released.`);
   }
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
       <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">My bookings</h1>
       <p className="mt-1 text-slate-600">Your tickets, newest first. Cancel any time before the event starts.</p>
-
-      <Notice>{notice}</Notice>
 
       <div className="mt-6">
         {status === 'loading' && <LoadingScreen message="Loading your bookings…" />}
@@ -98,7 +95,7 @@ function BookingCard({ booking, onCancel }) {
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.className}`}>{badge.label}</span>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            <time dateTime={event.startsAt}>{formatEventDate(event.startsAt)}</time>
+            <time dateTime={event.startsAt}>{formatEventSchedule(event.startsAt, event.endsAt)}</time>
           </p>
           <p className="text-sm text-slate-600">{event.venue}</p>
           <p className="mt-2 text-xs text-slate-500">
@@ -125,17 +122,16 @@ function BookingCard({ booking, onCancel }) {
 
 function CancelDialog({ booking, onClose, onCancelled }) {
   const client = useApiClient();
-  const [error, setError] = useState('');
+  const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
 
   async function confirmCancel() {
     setSubmitting(true);
-    setError('');
     try {
       const data = await client.post(`/bookings/${booking.id}/cancel`);
       onCancelled(data.booking);
     } catch (apiError) {
-      setError(apiError.message);
+      toast.error(apiError.message);
       setSubmitting(false);
     }
   }
@@ -146,9 +142,6 @@ function CancelDialog({ booking, onClose, onCancelled }) {
         {`${formatTickets(booking.tickets)} for ${booking.event.name}`} will be released for others to book. This
         can&apos;t be undone.
       </p>
-      <div className="mt-4">
-        <Alert>{error}</Alert>
-      </div>
       <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <Button variant="secondary" onClick={onClose}>
           Keep booking

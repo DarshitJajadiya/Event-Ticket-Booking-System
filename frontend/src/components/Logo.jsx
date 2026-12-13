@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
+import { APP_NAME } from '../brand';
 
-/** The Seatwise mark: a ticket stub, plus the wordmark. */
+/** The brand mark: a ticket stub, plus the wordmark. */
 export default function Logo({ inverted = false }) {
   return (
     <Link to="/" className="inline-flex items-center gap-2 font-bold tracking-tight">
@@ -11,7 +12,7 @@ export default function Logo({ inverted = false }) {
           fill="#fb7185"
         />
       </svg>
-      <span className={`text-xl ${inverted ? 'text-white' : 'text-brand-900'}`}>Seatwise</span>
+      <span className={`text-xl ${inverted ? 'text-white' : 'text-brand-900'}`}>{APP_NAME}</span>
     </Link>
   );
 }

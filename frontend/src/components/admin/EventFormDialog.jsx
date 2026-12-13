@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useApiClient } from '../../auth/AuthContext';
-import Alert from '../Alert';
 import Button from '../Button';
 import FormField from '../FormField';
 import Modal from '../Modal';
 import { EVENT_CATEGORIES, formatCategory } from '../../events/format';
+import { useToast } from '../../toast/ToastContext';
 import { EMPTY_EVENT_FORM, changedFields, toEventForm, toEventPayload, validateEventForm } from '../../events/eventForm';
 
 /**
@@ -13,10 +13,10 @@ import { EMPTY_EVENT_FORM, changedFields, toEventForm, toEventPayload, validateE
  */
 export default function EventFormDialog({ event, onClose, onSaved }) {
   const client = useApiClient();
+  const toast = useToast();
   const editing = Boolean(event);
   const [values, setValues] = useState(() => (editing ? toEventForm(event) : EMPTY_EVENT_FORM));
   const [fieldErrors, setFieldErrors] = useState({});
-  const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const update = (e) => setValues({ ...values, [e.target.name]: e.target.value });
@@ -25,7 +25,6 @@ export default function EventFormDialog({ event, onClose, onSaved }) {
     e.preventDefault();
     const errors = validateEventForm(values);
     setFieldErrors(errors);
-    setFormError('');
     if (Object.keys(errors).length > 0) return;
 
     const payload = toEventPayload(values);
@@ -43,7 +42,7 @@ export default function EventFormDialog({ event, onClose, onSaved }) {
       // A duplicate code is a 409 without field details; it belongs on the code field.
       if (apiError.status === 409) setFieldErrors({ eventCode: apiError.message });
       else if (apiError.details) setFieldErrors(apiError.details);
-      else setFormError(apiError.message);
+      else toast.error(apiError.message);
       setSubmitting(false);
     }
   }
@@ -53,7 +52,6 @@ export default function EventFormDialog({ event, onClose, onSaved }) {
   return (
     <Modal title={editing ? `Edit ${event.name}` : 'New event'} onClose={onClose}>
       <form noValidate onSubmit={handleSubmit} className="space-y-4">
-        <Alert>{formError}</Alert>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormField label="Event code" {...field('eventCode')} autoCapitalize="characters" placeholder="ROCK-2031" className="sm:col-span-2" />
           <FormField label="Name" {...field('name')} className="sm:col-span-2" />
@@ -66,7 +64,9 @@ export default function EventFormDialog({ event, onClose, onSaved }) {
               </option>
             ))}
           </FormField>
-          <FormField label="Starts at" type="datetime-local" {...field('startsAt')} className="sm:col-span-2" />
+          <FormField label="Starts at" type="datetime-local" {...field('startsAt')} />
+          {/* min stops the picker offering an end before the chosen start; validation still checks it. */}
+          <FormField label="Ends at" type="datetime-local" min={values.startsAt || undefined} {...field('endsAt')} />
           <FormField label="Ticket price" type="number" min="0" step="0.01" inputMode="decimal" {...field('ticketPrice')} />
           <FormField label="Seats available" type="number" min="0" step="1" inputMode="numeric" {...field('seatsAvailable')} />
         </div>

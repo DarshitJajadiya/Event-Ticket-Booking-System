@@ -1,6 +1,6 @@
 import Button from './Button';
 import DateTile from './DateTile';
-import { formatCategory, formatEventDate, formatPrice, formatSeatsLeft, hasStarted } from '../events/format';
+import { formatCategory, formatEventSchedule, formatPrice, formatSeatsLeft, hasStarted } from '../events/format';
 
 /** A colour per category, so the grid is easy to scan. */
 const CATEGORY_STYLES = {
@@ -37,9 +37,9 @@ export default function EventCard({ event, onBook }) {
         <h2 className="text-lg font-semibold leading-snug text-slate-900">{event.name}</h2>
         <dl className="mt-2 space-y-1 text-sm text-slate-600">
           <div>
-            <dt className="sr-only">Date</dt>
+            <dt className="sr-only">When</dt>
             <dd>
-              <time dateTime={event.startsAt}>{formatEventDate(event.startsAt)}</time>
+              <time dateTime={event.startsAt}>{formatEventSchedule(event.startsAt, event.endsAt)}</time>
             </dd>
           </div>
           <div>

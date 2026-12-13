@@ -4,30 +4,55 @@
  */
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const PASSWORD_MIN_LENGTH = 8;
+const NAME_MAX_LENGTH = 100;
 
-/** @returns {Record<string, string>} field -> message; empty when valid */
-export function validateLogin({ email, password }) {
-  const errors = {};
-  if (!email.trim()) errors.email = 'Email is required';
-  if (!password) errors.password = 'Password is required';
-  return errors;
+function nameError(name) {
+  if (!name.trim()) return 'Name is required';
+  if (name.trim().length > NAME_MAX_LENGTH) return `Name must be at most ${NAME_MAX_LENGTH} characters`;
+  return undefined;
+}
+
+function newPasswordError(password, label = 'Password') {
+  if (!password) return `${label} is required`;
+  if (password.length < PASSWORD_MIN_LENGTH) return `${label} must be at least ${PASSWORD_MIN_LENGTH} characters`;
+  return undefined;
+}
+
+/** Keeps only the fields that have a message. */
+function collect(errors) {
+  return Object.fromEntries(Object.entries(errors).filter(([, message]) => message));
 }
 
 /** @returns {Record<string, string>} field -> message; empty when valid */
-export function validateRegistration({ name, email, password, confirmPassword }) {
-  const errors = {};
-  if (!name.trim()) errors.name = 'Name is required';
+export function validateLogin({ email, password }) {
+  return collect({
+    email: email.trim() ? undefined : 'Email is required',
+    password: password ? undefined : 'Password is required',
+  });
+}
 
-  if (!email.trim()) errors.email = 'Email is required';
-  else if (!EMAIL_PATTERN.test(email.trim())) errors.email = 'Email must be a valid email address';
+/** @returns {Record<string, string>} field -> message; empty when valid */
+export function validateRegistration({ name, email, password }) {
+  let emailError;
+  if (!email.trim()) emailError = 'Email is required';
+  else if (!EMAIL_PATTERN.test(email.trim())) emailError = 'Email must be a valid email address';
 
-  if (!password) errors.password = 'Password is required';
-  else if (password.length < PASSWORD_MIN_LENGTH) {
-    errors.password = `Password must be at least ${PASSWORD_MIN_LENGTH} characters`;
+  return collect({ name: nameError(name), email: emailError, password: newPasswordError(password) });
+}
+
+/** @returns {Record<string, string>} field -> message; empty when valid */
+export function validateProfile({ name }) {
+  return collect({ name: nameError(name) });
+}
+
+/** @returns {Record<string, string>} field -> message; empty when valid */
+export function validatePasswordChange({ currentPassword, newPassword }) {
+  let newError = newPasswordError(newPassword, 'New password');
+  if (!newError && currentPassword && newPassword === currentPassword) {
+    newError = 'New password must be different from your current password';
   }
-
-  if (!confirmPassword) errors.confirmPassword = 'Please confirm your password';
-  else if (confirmPassword !== password) errors.confirmPassword = 'Passwords do not match';
-
-  return errors;
+  return collect({
+    currentPassword: currentPassword ? undefined : 'Current password is required',
+    newPassword: newError,
+  });
 }

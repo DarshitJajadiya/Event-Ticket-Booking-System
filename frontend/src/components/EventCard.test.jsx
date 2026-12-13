@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EventCard from './EventCard';
-import { formatEventDate } from '../events/format';
+import { formatEventSchedule } from '../events/format';
+import { asRendered } from '../test/utils';
 import { makeEvent } from '../test/fixtures';
 
 describe('EventCard', () => {
@@ -10,7 +11,7 @@ describe('EventCard', () => {
     render(<EventCard event={event} onBook={() => {}} />);
 
     expect(screen.getByRole('heading', { name: 'Rock Night' })).toBeInTheDocument();
-    expect(screen.getByText(formatEventDate(event.startsAt))).toBeInTheDocument();
+    expect(screen.getByText(asRendered(formatEventSchedule(event.startsAt, event.endsAt)))).toBeInTheDocument();
     expect(screen.getByText('City Arena')).toBeInTheDocument();
     expect(screen.getByText('Concert')).toBeInTheDocument();
     expect(screen.getByText('₹499.50')).toBeInTheDocument();

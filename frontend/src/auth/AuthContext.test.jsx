@@ -6,7 +6,7 @@ import { createFakeClient, signedInClient, USER } from '../test/utils';
 
 /** Shows the auth state and exposes its actions as buttons. */
 function Probe() {
-  const { status, user, login, register, logout } = useAuth();
+  const { status, user, login, register, logout, updateProfile, changePassword } = useAuth();
   const ignore = () => {};
   return (
     <div>
@@ -21,6 +21,12 @@ function Probe() {
         register
       </button>
       <button onClick={() => logout()}>logout</button>
+      <button onClick={() => updateProfile({ name: 'Asha Mehta' }).catch(ignore)}>update profile</button>
+      <button
+        onClick={() => changePassword({ currentPassword: 'secret123', newPassword: 'new-secret-456' }).catch(ignore)}
+      >
+        change password
+      </button>
     </div>
   );
 }
@@ -116,6 +122,46 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'logout' }));
 
     expect(await screen.findByText('status: anonymous')).toBeInTheDocument();
+  });
+
+  it('updates the signed-in user after a profile change', async () => {
+    const client = signedInClient();
+    client.patch.mockResolvedValue({ user: { ...USER, name: 'Asha Mehta' } });
+    renderProbe(client);
+    await screen.findByText('status: authenticated');
+
+    await userEvent.click(screen.getByRole('button', { name: 'update profile' }));
+
+    expect(await screen.findByText('user: Asha Mehta')).toBeInTheDocument();
+    expect(client.patch).toHaveBeenCalledWith('/users/me', { name: 'Asha Mehta' });
+  });
+
+  it('keeps the user signed in with the new access token after a password change', async () => {
+    const client = signedInClient();
+    client.put.mockResolvedValue({ accessToken: 'tok-3', user: USER });
+    renderProbe(client);
+    await screen.findByText('status: authenticated');
+
+    await userEvent.click(screen.getByRole('button', { name: 'change password' }));
+
+    expect(client.put).toHaveBeenCalledWith('/users/me/password', {
+      currentPassword: 'secret123',
+      newPassword: 'new-secret-456',
+    });
+    await vi.waitFor(() => expect(client.setAccessToken).toHaveBeenCalledWith('tok-3'));
+    expect(screen.getByText('status: authenticated')).toBeInTheDocument();
+  });
+
+  it('changes nothing when a password change is rejected', async () => {
+    const client = signedInClient();
+    client.put.mockRejectedValue(new ApiError(400, 'Validation failed', { currentPassword: 'Current password is incorrect' }));
+    renderProbe(client);
+    await screen.findByText('status: authenticated');
+
+    await userEvent.click(screen.getByRole('button', { name: 'change password' }));
+
+    expect(client.setAccessToken).not.toHaveBeenCalled();
+    expect(screen.getByText(`user: ${USER.name}`)).toBeInTheDocument();
   });
 
   it('becomes anonymous when the client reports the session has expired', async () => {

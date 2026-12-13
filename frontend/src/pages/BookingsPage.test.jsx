@@ -134,8 +134,8 @@ describe('BookingsPage', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Yes, cancel' }));
 
-    const dialog = screen.getByRole('dialog', { name: 'Cancel this booking?' });
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('already started');
+    expect(await screen.findByRole('alert')).toHaveTextContent('already started');
+    expect(screen.getByRole('dialog', { name: 'Cancel this booking?' })).toBeInTheDocument();
     expect(within(card('Rock Night')).getByText('Confirmed')).toBeInTheDocument();
   });
 });

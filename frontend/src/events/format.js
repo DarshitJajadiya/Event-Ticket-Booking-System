@@ -22,6 +22,15 @@ export function formatEventDate(iso) {
   return DATE_FORMAT.format(new Date(iso));
 }
 
+/**
+ * When an event runs, e.g. "Sat, 1 Mar 2031, 6:30 – 9:30 pm" on one day, or with
+ * both dates when it runs past midnight. Repeated parts are left out by the browser.
+ */
+export function formatEventSchedule(startsAt, endsAt) {
+  if (!endsAt) return formatEventDate(startsAt);
+  return DATE_FORMAT.formatRange(new Date(startsAt), new Date(endsAt));
+}
+
 export function formatCategory(category) {
   return category.charAt(0).toUpperCase() + category.slice(1);
 }

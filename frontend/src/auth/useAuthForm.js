@@ -1,30 +1,36 @@
 import { useState } from 'react';
+import { useToast } from '../toast/ToastContext';
 
 /**
- * Shared submit flow for the auth forms: validate locally, call `action`,
- * and map an ApiError to field errors (from `details`) or one form-level message.
- * On success the page redirects (it watches the auth state), so nothing is reset.
+ * Shared submit flow for the auth and account forms: validate locally, call
+ * `action`, and on failure show the server's field errors (from `details`) next
+ * to their fields, or its message as an error toast.
+ *
+ * @returns submit(values) resolves to true when `action` succeeded
  */
 export function useAuthForm(validate, action) {
+  const toast = useToast();
   const [fieldErrors, setFieldErrors] = useState({});
-  const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   async function submit(values) {
     const errors = validate(values);
     setFieldErrors(errors);
-    setFormError('');
-    if (Object.keys(errors).length > 0) return;
+    if (Object.keys(errors).length > 0) return false;
 
     setSubmitting(true);
     try {
       await action(values);
+      return true;
     } catch (error) {
       setFieldErrors(error.details ?? {});
-      setFormError(error.details ? '' : error.message);
+      if (!error.details) toast.error(error.message);
+      return false;
+    } finally {
+      // Harmless when a successful sign-in has already moved to another page.
       setSubmitting(false);
     }
   }
 
-  return { fieldErrors, formError, submitting, submit };
+  return { fieldErrors, submitting, submit };
 }

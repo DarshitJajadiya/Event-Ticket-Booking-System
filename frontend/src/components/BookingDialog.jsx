@@ -1,10 +1,10 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import { useApiClient } from '../auth/AuthContext';
-import Alert from './Alert';
 import Button from './Button';
 import Modal from './Modal';
-import { formatEventDate, formatPrice, formatTickets, totalPrice } from '../events/format';
+import { formatEventSchedule, formatPrice, formatTickets, totalPrice } from '../events/format';
+import { useToast } from '../toast/ToastContext';
 
 function seatsLeftMessage(seats) {
   return `Only ${seats} ${seats === 1 ? 'seat' : 'seats'} left`;
@@ -20,11 +20,11 @@ function validateTickets(count, seatsAvailable) {
 /** Choose a ticket count, see the total, and book. Shows a confirmation on success. */
 export default function BookingDialog({ event, onClose, onBooked }) {
   const client = useApiClient();
+  const toast = useToast();
   const inputId = useId();
   const errorId = `${inputId}-error`;
   const [tickets, setTickets] = useState('1');
   const [ticketError, setTicketError] = useState('');
-  const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [booking, setBooking] = useState(null);
 
@@ -40,7 +40,6 @@ export default function BookingDialog({ event, onClose, onBooked }) {
     submitEvent.preventDefault();
     const error = validateTickets(count, event.seatsAvailable);
     setTicketError(error);
-    setFormError('');
     if (error) return;
 
     setSubmitting(true);
@@ -50,7 +49,7 @@ export default function BookingDialog({ event, onClose, onBooked }) {
       onBooked(data.booking);
     } catch (apiError) {
       if (apiError.details?.tickets) setTicketError(apiError.details.tickets);
-      else setFormError(apiError.message);
+      else toast.error(apiError.message);
     } finally {
       setSubmitting(false);
     }
@@ -61,7 +60,7 @@ export default function BookingDialog({ event, onClose, onBooked }) {
       <Modal title="You're booked!" onClose={onClose}>
         <div className="rounded-xl bg-emerald-50 p-4 text-emerald-900">
           <p className="font-semibold">{`${formatTickets(booking.tickets)} for ${event.name}`}</p>
-          <p className="mt-1 text-sm">{formatEventDate(event.startsAt)} · {event.venue}</p>
+          <p className="mt-1 text-sm">{formatEventSchedule(event.startsAt, event.endsAt)} · {event.venue}</p>
           <p className="mt-3 text-sm">
             Total paid <span className="font-bold">{formatPrice(booking.totalPrice)}</span>
           </p>
@@ -82,12 +81,10 @@ export default function BookingDialog({ event, onClose, onBooked }) {
   return (
     <Modal title={`Book ${event.name}`} onClose={onClose}>
       <p className="text-sm text-slate-600">
-        {formatEventDate(event.startsAt)} · {event.venue}
+        {formatEventSchedule(event.startsAt, event.endsAt)} · {event.venue}
       </p>
 
       <form noValidate onSubmit={handleSubmit} className="mt-6 space-y-6">
-        <Alert>{formError}</Alert>
-
         <div>
           <div className="flex items-center justify-between gap-4">
             <div>

@@ -45,6 +45,14 @@ describe('api client', () => {
     expect(fetchImpl.mock.calls[0][1].headers).toEqual({ Authorization: 'Bearer token-123' });
   });
 
+  it('sends PATCH requests with a JSON body', async () => {
+    const { client, fetchImpl } = setup(jsonResponse(200, { user: { id: 1, name: 'Asha' } }));
+
+    await client.patch('/users/me', { name: 'Asha' });
+
+    expect(fetchImpl).toHaveBeenCalledWith('/api/users/me', expect.objectContaining({ method: 'PATCH', body: '{"name":"Asha"}' }));
+  });
+
   it('returns null for 204 No Content', async () => {
     const { client } = setup(noContent());
 

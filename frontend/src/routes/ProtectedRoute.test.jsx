@@ -6,6 +6,9 @@ import { ADMIN, createFakeClient, renderWithRoutes, signedInClient, USER } from 
 const routes = (
   <>
     <Route element={<ProtectedRoute />}>
+      <Route path="/profile" element={<h1>Profile</h1>} />
+    </Route>
+    <Route element={<ProtectedRoute role="user" />}>
       <Route path="/bookings" element={<h1>My bookings</h1>} />
     </Route>
     <Route element={<ProtectedRoute role="admin" />}>
@@ -40,6 +43,18 @@ describe('ProtectedRoute', () => {
     renderWithRoutes(routes, { client: signedInClient(USER), route: '/admin' });
 
     expect(await screen.findByRole('heading', { name: 'Page /events' })).toBeInTheDocument();
+  });
+
+  it('sends an admin from attendee pages to the admin console', async () => {
+    renderWithRoutes(routes, { client: signedInClient(ADMIN), route: '/bookings' });
+
+    expect(await screen.findByRole('heading', { name: 'Page /admin' })).toBeInTheDocument();
+  });
+
+  it('lets anyone signed in into pages open to every role', async () => {
+    renderWithRoutes(routes, { client: signedInClient(ADMIN), route: '/profile' });
+
+    expect(await screen.findByRole('heading', { name: 'Profile' })).toBeInTheDocument();
   });
 
   it('lets an admin into admin pages', async () => {
