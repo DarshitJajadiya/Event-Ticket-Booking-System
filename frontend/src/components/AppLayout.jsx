@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthContext';
 import { APP_NAME, APP_TAGLINE } from '../brand';
 import { homePath } from '../routes/redirect';
@@ -13,9 +13,18 @@ const linkClass = ({ isActive }) =>
     isActive ? 'bg-brand-50 text-brand-700' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
   }`;
 
-/** Attendees browse and book; admins run events and never book, so they get the console only. */
+/**
+ * Attendees browse and book; admins run events and never book, so they get the
+ * console only. "Manage events" stays highlighted on an event's own page too,
+ * but not on All bookings, which also lives under /admin.
+ */
 function navLinks(user) {
-  if (user.role === 'admin') return [{ to: '/admin', label: 'Manage events' }];
+  if (user.role === 'admin') {
+    return [
+      { to: '/admin', label: 'Manage events', end: true, alsoCurrent: '/admin/events/' },
+      { to: '/admin/bookings', label: 'All bookings' },
+    ];
+  }
   return [
     { to: '/events', label: 'Events' },
     { to: '/bookings', label: 'My bookings' },
@@ -30,6 +39,7 @@ export default function AppLayout() {
   const { user, logout } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = () => setMenuOpen(false);
 
@@ -53,11 +63,20 @@ export default function AppLayout() {
             aria-label="Main"
             className={`${menuOpen ? 'flex' : 'hidden'} absolute inset-x-0 top-16 flex-col gap-1 border-b border-slate-200 bg-white p-4 shadow-lg md:static md:ml-6 md:flex md:flex-row md:border-0 md:bg-transparent md:p-0 md:shadow-none`}
           >
-            {navLinks(user).map(({ to, label }) => (
-              <NavLink key={to} to={to} className={linkClass} onClick={closeMenu}>
-                {label}
-              </NavLink>
-            ))}
+            {navLinks(user).map(({ to, label, end, alsoCurrent }) => {
+              const current = alsoCurrent && pathname.startsWith(alsoCurrent);
+              return (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  className={({ isActive }) => linkClass({ isActive: isActive || current })}
+                  onClick={closeMenu}
+                >
+                  {label}
+                </NavLink>
+              );
+            })}
           </nav>
 
           <div className="ml-auto flex items-center gap-1">

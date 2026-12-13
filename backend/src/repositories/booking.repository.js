@@ -3,6 +3,7 @@
  * inside a transaction (see db/transaction.js).
  */
 const db = require('../db');
+const { escapeLike } = require('../utils/sql');
 
 const BOOKING_WITH_EVENT = `
   SELECT b.id, b.tickets, b.total_price, b.status, b.booked_at, b.cancelled_at,
@@ -63,6 +64,19 @@ async function findByUser(userId) {
   return rows.map(toBooking);
 }
 
+/** Maps a booking row joined to its user (user_id, user_name, user_email) to the admin API shape. */
+function toAttendeeBooking(row) {
+  return {
+    id: row.id,
+    tickets: row.tickets,
+    totalPrice: Number(row.total_price),
+    status: row.status,
+    bookedAt: row.booked_at.toISOString(),
+    cancelledAt: row.cancelled_at ? row.cancelled_at.toISOString() : null,
+    user: { id: row.user_id, name: row.user_name, email: row.user_email },
+  };
+}
+
 /**
  * Everyone's bookings for one event, newest first, each with the user who
  * made it. Only the user's id, name and email are read, never the password hash.
@@ -77,15 +91,57 @@ async function findByEvent(eventId) {
      ORDER BY b.booked_at DESC, b.id DESC`,
     [eventId],
   );
+  return rows.map(toAttendeeBooking);
+}
+
+/**
+ * Every booking across all events, newest first, with its booker and event.
+ * `search` matches the booker's name or email, or the event's name or code,
+ * ignoring case.
+ * @param {{ status?: 'confirmed' | 'cancelled', search?: string }} filters
+ */
+async function findAll({ status, search } = {}) {
+  const conditions = [];
+  const params = [];
+  if (status) {
+    params.push(status);
+    conditions.push(`b.status = $${params.length}`);
+  }
+  if (search) {
+    params.push(`%${escapeLike(search)}%`);
+    const p = `$${params.length}`;
+    conditions.push(`(u.name ILIKE ${p} OR u.email ILIKE ${p} OR e.name ILIKE ${p} OR e.event_code ILIKE ${p})`);
+  }
+  const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  const { rows } = await db.query(
+    `SELECT b.id, b.tickets, b.total_price, b.status, b.booked_at, b.cancelled_at,
+            u.id AS user_id, u.name AS user_name, u.email AS user_email,
+            e.id AS event_id, e.event_code, e.name AS event_name, e.starts_at
+     FROM bookings b
+     JOIN users u ON u.id = b.user_id
+     JOIN events e ON e.id = b.event_id
+     ${where}
+     ORDER BY b.booked_at DESC, b.id DESC`,
+    params,
+  );
   return rows.map((row) => ({
-    id: row.id,
-    tickets: row.tickets,
-    totalPrice: Number(row.total_price),
-    status: row.status,
-    bookedAt: row.booked_at.toISOString(),
-    cancelledAt: row.cancelled_at ? row.cancelled_at.toISOString() : null,
-    user: { id: row.user_id, name: row.user_name, email: row.user_email },
+    ...toAttendeeBooking(row),
+    event: { id: row.event_id, eventCode: row.event_code, name: row.event_name, startsAt: row.starts_at.toISOString() },
   }));
+}
+
+/** Tickets sold, bookings and revenue over every confirmed booking. Revenue is summed exactly in NUMERIC. */
+async function salesTotals() {
+  const { rows } = await db.query(
+    `SELECT COALESCE(SUM(tickets), 0)::int AS tickets_sold,
+            COUNT(*)::int AS confirmed_bookings,
+            COALESCE(SUM(total_price), 0) AS revenue
+     FROM bookings
+     WHERE status = 'confirmed'`,
+  );
+  const row = rows[0];
+  return { ticketsSold: row.tickets_sold, confirmedBookings: row.confirmed_bookings, revenue: Number(row.revenue) };
 }
 
 /**
@@ -117,4 +173,4 @@ async function markCancelled(id, client) {
   await client.query("UPDATE bookings SET status = 'cancelled', cancelled_at = NOW() WHERE id = $1", [id]);
 }
 
-module.exports = { create, findById, findByUser, findByEvent, lockById, markCancelled };
+module.exports = { create, findById, findByUser, findByEvent, findAll, salesTotals, lockById, markCancelled };

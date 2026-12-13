@@ -32,24 +32,28 @@ const LAST_YEAR = makeManagedEvent({
 
 const UPCOMING_PATH = '/admin/events?when=upcoming';
 const PAST_PATH = '/admin/events?when=past';
+const SUMMARY_PATH = '/admin/summary';
+const SUMMARY = { upcomingEvents: 3, pastEvents: 8, ticketsSold: 1250, confirmedBookings: 610, revenue: 123456.5 };
 
 function renderAdmin(client) {
   renderWithRoutes(<Route path="/admin" element={<AdminPage />} />, { client, route: '/admin' });
   return client;
 }
 
-function adminWithEvents(...events) {
+/** Answers the summary, and the Upcoming and Past tabs with their own lists. */
+function adminWithTabs({ upcoming = [], past = [], summary = SUMMARY }) {
   const client = signedInClient(ADMIN);
-  client.get.mockResolvedValue({ events });
+  client.get.mockImplementation(async (path) => {
+    if (path === SUMMARY_PATH) return { summary };
+    return { events: path === PAST_PATH ? past : upcoming };
+  });
   return client;
 }
 
-/** Answers the Upcoming and Past tabs with their own lists. */
-function adminWithTabs({ upcoming = [], past = [] }) {
-  const client = signedInClient(ADMIN);
-  client.get.mockImplementation(async (path) => ({ events: path === PAST_PATH ? past : upcoming }));
-  return client;
-}
+const adminWithEvents = (...events) => adminWithTabs({ upcoming: events });
+
+const summaryTiles = () => screen.getByRole('region', { name: 'Summary' });
+const tile = (label) => within(summaryTiles()).getByText(label).nextElementSibling;
 
 const tab = (name) => screen.getByRole('button', { name });
 
@@ -108,9 +112,11 @@ describe('AdminPage', () => {
     });
 
     it('shows a loading state, then an empty state with a prompt to create one', async () => {
-      const client = signedInClient(ADMIN);
+      const client = adminWithEvents();
+      const answer = client.get.getMockImplementation();
       let resolve;
-      client.get.mockReturnValue(new Promise((r) => { resolve = r; }));
+      const events = new Promise((r) => { resolve = r; });
+      client.get.mockImplementation((path) => (path === UPCOMING_PATH ? events : answer(path)));
       renderAdmin(client);
 
       expect(await screen.findByRole('status')).toHaveTextContent(/loading events/i);
@@ -119,16 +125,60 @@ describe('AdminPage', () => {
     });
 
     it('shows an error with a way to try again', async () => {
-      const client = signedInClient(ADMIN);
-      client.get
-        .mockRejectedValueOnce(new ApiError(0, 'Unable to reach the server.'))
-        .mockResolvedValueOnce({ events: [ROCK] });
+      const client = adminWithEvents(ROCK);
+      const answer = client.get.getMockImplementation();
+      let failed = false;
+      client.get.mockImplementation(async (path) => {
+        if (path === UPCOMING_PATH && !failed) {
+          failed = true;
+          throw new ApiError(0, 'Unable to reach the server.');
+        }
+        return answer(path);
+      });
       renderAdmin(client);
 
       expect(await screen.findByRole('alert')).toHaveTextContent('Unable to reach the server.');
       await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
       expect(await screen.findByRole('row', { name: /ROCK-2031/ })).toBeInTheDocument();
+    });
+  });
+
+  describe('the summary', () => {
+    it('shows upcoming events, tickets sold, confirmed bookings and revenue across all events', async () => {
+      const client = renderAdmin(adminWithEvents(ROCK));
+
+      await screen.findByRole('region', { name: 'Summary' });
+      expect(client.get).toHaveBeenCalledWith(SUMMARY_PATH);
+      expect(tile('Upcoming events')).toHaveTextContent('3');
+      expect(tile('Tickets sold')).toHaveTextContent('1,250');
+      expect(tile('Confirmed bookings')).toHaveTextContent('610');
+      expect(tile('Revenue')).toHaveTextContent('₹1,23,456.50');
+    });
+
+    it('updates after an event is deleted', async () => {
+      const client = adminWithEvents(ROCK);
+      client.delete.mockResolvedValue(null);
+      renderAdmin(client);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete Rock Night' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Delete event' }));
+
+      await screen.findByText('Rock Night deleted');
+      expect(client.get.mock.calls.filter(([path]) => path === SUMMARY_PATH)).toHaveLength(2);
+    });
+
+    it('leaves the events usable when the summary cannot load', async () => {
+      const client = adminWithEvents(ROCK);
+      const answer = client.get.getMockImplementation();
+      client.get.mockImplementation(async (path) => {
+        if (path === SUMMARY_PATH) throw new ApiError(500, 'Something went wrong');
+        return answer(path);
+      });
+      renderAdmin(client);
+
+      expect(await screen.findByRole('row', { name: /ROCK-2031/ })).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Summary' })).not.toBeInTheDocument();
     });
   });
 
@@ -172,6 +222,23 @@ describe('AdminPage', () => {
         'href',
         '/admin/events/4',
       );
+    });
+
+    it('shows the upcoming list after creating an event from the Past tab', async () => {
+      const client = adminWithTabs({ upcoming: [ROCK], past: [LAST_YEAR] });
+      client.post.mockResolvedValue({ event: makeEvent({ id: 9, eventCode: 'FILM-2031', name: 'Film Festival' }) });
+      renderAdmin(client);
+      await userEvent.click(await screen.findByRole('button', { name: 'Past' }));
+      await screen.findByRole('row', { name: /OLD-2025/ });
+
+      await userEvent.click(screen.getByRole('button', { name: 'New event' }));
+      await fillNewEvent();
+      await userEvent.click(screen.getByRole('button', { name: 'Create event' }));
+
+      expect(await screen.findByRole('row', { name: /ROCK-2031/ })).toBeInTheDocument();
+      expect(tab('Upcoming')).toHaveAttribute('aria-pressed', 'true');
+      expect(client.get.mock.calls.filter(([path]) => path === UPCOMING_PATH)).toHaveLength(2);
+      expect(screen.getByRole('status')).toHaveTextContent('Film Festival created');
     });
 
     it('says when there are no past events', async () => {

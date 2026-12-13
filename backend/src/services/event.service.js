@@ -6,6 +6,7 @@ const {
   validateCreateEvent,
   validateUpdateEvent,
   validateSearchQuery,
+  validateEventPeriod,
   parseEventId,
   ENDS_BEFORE_START_MESSAGE,
 } = require('../validators/event.validator');
@@ -55,6 +56,11 @@ function searchEvents(query) {
   return eventRepository.findUpcoming(validateSearchQuery(query));
 }
 
+/** Admin: upcoming or past events with tickets sold, confirmed bookings and revenue. @throws {ValidationError} */
+function listEventsWithSales(query) {
+  return eventRepository.findWithSales(validateEventPeriod(query));
+}
+
 /** Updates the fields sent. @throws {NotFoundError} {ValidationError} {ConflictError} */
 async function updateEvent(idParam, input) {
   const id = parseEventId(idParam);
@@ -81,4 +87,4 @@ async function deleteEvent(idParam) {
   if (!(await eventRepository.remove(id))) throw new NotFoundError('Event not found');
 }
 
-module.exports = { createEvent, listUpcomingEvents, searchEvents, updateEvent, addSeats, deleteEvent };
+module.exports = { createEvent, listUpcomingEvents, searchEvents, listEventsWithSales, updateEvent, addSeats, deleteEvent };

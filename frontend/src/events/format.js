@@ -13,12 +13,18 @@ const DATE_FORMAT = new Intl.DateTimeFormat('en-IN', {
 });
 
 const DAY_FORMAT = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const COUNT_FORMAT = new Intl.NumberFormat('en-IN');
 
 export const EVENT_CATEGORIES = ['concert', 'conference', 'sports', 'theatre', 'comedy', 'workshop', 'other'];
 
 /** A sum of money, e.g. "₹1,498.50", including "₹0.00". */
 export function formatMoney(amount) {
   return PRICE_FORMAT.format(amount);
+}
+
+/** A whole number with Indian digit grouping, e.g. "1,23,456". */
+export function formatCount(count) {
+  return COUNT_FORMAT.format(count);
 }
 
 /** A ticket price, where 0 means the event is free. */

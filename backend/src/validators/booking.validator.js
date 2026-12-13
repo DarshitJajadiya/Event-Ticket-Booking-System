@@ -31,4 +31,31 @@ function parseBookingId(value) {
   return parseId(value, 'Booking not found');
 }
 
-module.exports = { validateTicketCount, validateSeatsToAdd, parseBookingId };
+const BOOKING_STATUSES = ['confirmed', 'cancelled'];
+const SEARCH_MAX_LENGTH = 100;
+
+/**
+ * Reads the admin bookings list filters: ?status=confirmed|cancelled and
+ * ?search= (trimmed; blank means no search).
+ * @returns {{ status?: string, search?: string }}
+ * @throws {ValidationError}
+ */
+function validateBookingFilters(query = {}) {
+  const filters = {};
+  const errors = {};
+
+  if (query.status !== undefined) {
+    if (BOOKING_STATUSES.includes(query.status)) filters.status = query.status;
+    else errors.status = 'Status must be confirmed or cancelled';
+  }
+  if (query.search !== undefined) {
+    const search = typeof query.search === 'string' ? query.search.trim() : '';
+    if (search.length > SEARCH_MAX_LENGTH) errors.search = `Search must be at most ${SEARCH_MAX_LENGTH} characters`;
+    else if (search) filters.search = search;
+  }
+
+  if (Object.keys(errors).length > 0) throw new ValidationError(errors);
+  return filters;
+}
+
+module.exports = { validateTicketCount, validateSeatsToAdd, parseBookingId, validateBookingFilters };

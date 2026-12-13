@@ -172,6 +172,18 @@ function validateSearchQuery(query = {}) {
   return filters;
 }
 
+const EVENT_PERIODS = ['upcoming', 'past'];
+
+/**
+ * Reads ?when= for the admin events list: 'upcoming' (the default) or 'past'.
+ * @throws {ValidationError}
+ */
+function validateEventPeriod(query = {}) {
+  if (query.when === undefined) return 'upcoming';
+  if (EVENT_PERIODS.includes(query.when)) return query.when;
+  throw new ValidationError({ when: 'When must be upcoming or past' });
+}
+
 /** Parses an event :id route parameter. @throws {NotFoundError} */
 function parseEventId(value) {
   return parseId(value, 'Event not found');
@@ -182,5 +194,6 @@ module.exports = {
   validateCreateEvent,
   validateUpdateEvent,
   validateSearchQuery,
+  validateEventPeriod,
   parseEventId,
 };

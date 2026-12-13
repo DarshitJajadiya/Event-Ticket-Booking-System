@@ -2,6 +2,7 @@
  * Data access for the events table. The only module that writes SQL for events.
  */
 const db = require('../db');
+const { escapeLike } = require('../utils/sql');
 
 const COLUMNS =
   'id, event_code, name, venue, category, starts_at, ends_at, ticket_price, seats_available, created_at, updated_at';
@@ -34,11 +35,6 @@ function toEvent(row) {
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
-}
-
-/** Escapes LIKE wildcards so user input is matched literally. */
-function escapeLike(text) {
-  return text.replace(/[\\%_]/g, '\\$&');
 }
 
 async function create(fields, createdBy) {
@@ -89,6 +85,48 @@ async function findUpcoming(filters = {}) {
   return rows.map(toEvent);
 }
 
+/**
+ * Events with their sales so far, counted from confirmed bookings only:
+ * cancelled tickets went back on sale and were not paid for.
+ * - upcoming: not started yet, soonest first
+ * - past: already started, most recent first
+ * Revenue is summed in exact NUMERIC arithmetic and converted once.
+ * @param {'upcoming' | 'past'} period
+ */
+async function findWithSales(period) {
+  const columns = COLUMNS.split(', ').map((column) => `e.${column}`).join(', ');
+  const [condition, order] =
+    period === 'past' ? ['e.starts_at <= NOW()', 'e.starts_at DESC, e.id DESC'] : ['e.starts_at > NOW()', 'e.starts_at, e.id'];
+
+  const { rows } = await db.query(
+    `SELECT ${columns},
+            COALESCE(SUM(b.tickets) FILTER (WHERE b.status = 'confirmed'), 0)::int AS tickets_sold,
+            COUNT(b.id) FILTER (WHERE b.status = 'confirmed')::int AS confirmed_bookings,
+            COALESCE(SUM(b.total_price) FILTER (WHERE b.status = 'confirmed'), 0) AS revenue
+     FROM events e
+     LEFT JOIN bookings b ON b.event_id = e.id
+     WHERE ${condition}
+     GROUP BY e.id
+     ORDER BY ${order}`,
+  );
+  return rows.map((row) => ({
+    ...toEvent(row),
+    ticketsSold: row.tickets_sold,
+    confirmedBookings: row.confirmed_bookings,
+    revenue: Number(row.revenue),
+  }));
+}
+
+/** How many events have not started yet, and how many have. */
+async function countByPeriod() {
+  const { rows } = await db.query(
+    `SELECT COUNT(*) FILTER (WHERE starts_at > NOW())::int AS upcoming,
+            COUNT(*) FILTER (WHERE starts_at <= NOW())::int AS past
+     FROM events`,
+  );
+  return { upcoming: rows[0].upcoming, past: rows[0].past };
+}
+
 /** Updates the given fields; returns the updated event, or null if it does not exist. */
 async function update(id, fields) {
   const entries = Object.entries(fields);
@@ -135,4 +173,4 @@ async function remove(id) {
   return rowCount > 0;
 }
 
-module.exports = { create, findById, findUpcoming, update, lockById, changeSeats, remove };
+module.exports = { create, findById, findUpcoming, findWithSales, countByPeriod, update, lockById, changeSeats, remove };

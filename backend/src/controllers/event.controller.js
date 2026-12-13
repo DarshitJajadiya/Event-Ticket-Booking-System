@@ -18,6 +18,12 @@ async function search(req, res) {
   res.json({ events });
 }
 
+/** Admin: events with their sales figures, ?when=upcoming|past. */
+async function listWithSales(req, res) {
+  const events = await eventService.listEventsWithSales(req.query);
+  res.json({ events });
+}
+
 async function update(req, res) {
   const event = await eventService.updateEvent(req.params.id, req.body);
   res.json({ event });
@@ -33,4 +39,4 @@ async function remove(req, res) {
   res.status(204).end();
 }
 
-module.exports = { create, list, search, update, addSeats, remove };
+module.exports = { create, list, search, listWithSales, update, addSeats, remove };

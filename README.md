@@ -135,6 +135,9 @@ All errors share one shape: `{ "error": { "message": "...", "details": { "<field
 | POST | `/api/events/:id/add-seats` | Add seats with `{ "seats": 50 }` (1 to 1,000,000) in one atomic update. *Admin.* The admin screen sets seats from Edit instead. | 200 `{ event }`, 400, 404 |
 | POST | `/api/events/:id/book` | Book tickets with `{ "tickets": 2 }`. *Signed in, regular users only:* admins run events and do not book, so their bookings never distort the sales figures. | 201 `{ booking }`, 400 invalid count, more than seats available, or sold out, 403 admin, 404, 409 event already started |
 | GET | `/api/events/:id/bookings` | The event and everyone's bookings for it, newest first, each with the booker's `user: { id, name, email }`. Includes cancelled bookings and works for past events. *Admin.* | 200 `{ event, bookings }`, 404 |
+| GET | `/api/admin/events?when=upcoming\|past` | Events with `ticketsSold`, `confirmedBookings` and `revenue`, counted from confirmed bookings only. `upcoming` (default) lists events not yet started, soonest first; `past` lists started events, most recent first. *Admin.* | 200 `{ events }`, 400 unknown `when` |
+| GET | `/api/admin/summary` | Headline figures: `upcomingEvents`, `pastEvents`, and `ticketsSold`, `confirmedBookings` and `revenue` across every event (confirmed bookings only). *Admin.* | 200 `{ summary }` |
+| GET | `/api/admin/bookings?status=&search=` | Every booking, newest first, with its `user` and `event`. `status` is `confirmed` or `cancelled`; `search` matches the booker's name or email or the event's name or code, ignoring case. *Admin.* | 200 `{ bookings }`, 400 unknown `status` or search over 100 characters |
 | GET | `/api/bookings/me` | The signed-in user's bookings, newest first, with event details and a `canCancel` flag. *Signed in.* | 200 `{ bookings }` |
 | POST | `/api/bookings/:id/cancel` | Cancel your own booking before the event starts; its tickets return to the event. *Signed in.* | 200 `{ booking }`, 403 not your booking, 404, 409 already cancelled or event started |
 
@@ -208,8 +211,9 @@ set `VITE_API_PROXY_TARGET`. `npm run build` writes a production build to `front
 | `/events` | Users | Upcoming events as cards (1 to 4 columns depending on screen width). Search by name; filter by venue, category, date range and price. Sold-out and started events are marked and cannot be booked. Booking opens a dialog with a ticket stepper and live total. |
 | `/bookings` | Users | Your bookings with Confirmed / Cancelled / Past event badges. Cancel (after confirming) while the event has not started; the booking updates in place. |
 | `/profile` | Signed in | Opened from the account menu (click your name, top right). Change your name (the email is shown but cannot be changed) and your password (current + new, each with a show/hide button). |
-| `/admin` | Admin | Events table (stacked cards on phones) showing when each event runs. Create and edit with start and end date-times (only changed fields are sent; seats available is changed here too), and delete (with a warning that its bookings go too). Each row links to its bookings. The admin's navigation shows only this console: admins don't book, so `/events` and `/bookings` redirect here. |
-| `/admin/events/:id` | Admin | One event's details; tickets sold, seats left, confirmed bookings and revenue (confirmed bookings only); and every booking with the booker's name and email, tickets, amount, status and booking date. Works for past events too. |
+| `/admin` | Admin | Summary tiles (upcoming events, tickets sold, confirmed bookings, revenue across all events), then the events table (stacked cards on phones) with Upcoming and Past tabs, showing when each event runs, tickets sold of capacity (with a bar and a Sold out badge) and revenue. Past events are read-only. Create and edit with start and end date-times (only changed fields are sent; seats available is changed here too), and delete (the warning says how many bookings and tickets go with it). Each row links to its bookings. The admin's navigation shows only this console: admins don't book, so `/events` and `/bookings` redirect here. |
+| `/admin/events/:id` | Admin | One event's details; tickets sold, seats left, confirmed bookings and revenue (confirmed bookings only); and every booking with the booker's name and email, tickets, amount, status and booking date. Export CSV downloads the list (for check-in). Works for past events too. |
+| `/admin/bookings` | Admin | All bookings across events, newest first, with each event linked. Search by booker name or email or event name or code, filter by status, and export what is shown as CSV. Exported text that a spreadsheet would run as a formula is prefixed with `'`. |
 
 #### How the frontend is organised
 
@@ -219,8 +223,9 @@ frontend/src/
 ├── auth/         AuthContext (session state and account actions), form validation, shared form-submit hook
 ├── toast/        ToastProvider and useToast (success/error notifications)
 ├── routes/       ProtectedRoute (signed-in and admin-only routes)
-├── pages/        Login, Register, Events, Bookings, Profile, Admin
-├── components/   Layout, cards, dialogs, form fields (admin/ holds the admin dialogs)
+├── pages/        Login, Register, Events, Bookings, Profile, Admin, AdminEvent, AdminBookings
+├── components/   Layout, cards, dialogs, form fields (admin/ holds the admin dialogs, tables and stat tiles)
+├── admin/        CSV building and file download for the admin exports
 ├── events/       formatting, search query building, event form rules
 └── test/         test setup, fake API client, fixtures
 ```

@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider } from './auth/AuthContext';
 import AppLayout from './components/AppLayout';
+import AdminBookingsPage from './pages/AdminBookingsPage';
 import AdminEventPage from './pages/AdminEventPage';
 import AdminPage from './pages/AdminPage';
 import BookingsPage from './pages/BookingsPage';
@@ -30,6 +31,7 @@ export default function App() {
                 <Route element={<ProtectedRoute role="admin" />}>
                   <Route path="/admin" element={<AdminPage />} />
                   <Route path="/admin/events/:id" element={<AdminEventPage />} />
+                  <Route path="/admin/bookings" element={<AdminBookingsPage />} />
                 </Route>
               </Route>
             </Route>

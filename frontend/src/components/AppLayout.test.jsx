@@ -51,6 +51,7 @@ describe('AppLayout', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('link', { name: 'Manage events' })).toHaveAttribute('href', '/admin');
+    expect(within(nav).getByRole('link', { name: 'All bookings' })).toHaveAttribute('href', '/admin/bookings');
     expect(within(nav).queryByRole('link', { name: 'Events' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'My bookings' })).not.toBeInTheDocument();
   });

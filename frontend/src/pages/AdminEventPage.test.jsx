@@ -3,9 +3,13 @@ import userEvent from '@testing-library/user-event';
 import { Route } from 'react-router';
 import { ApiError } from '../api/client';
 import AdminEventPage from './AdminEventPage';
+import { bookingsToCsv } from '../admin/csv';
+import { downloadCsv } from '../admin/download';
 import { formatEventSchedule } from '../events/format';
 import { makeEvent } from '../test/fixtures';
 import { ADMIN, asRendered, renderWithRoutes, signedInClient } from '../test/utils';
+
+vi.mock('../admin/download', () => ({ downloadCsv: vi.fn() }));
 
 const ROCK = makeEvent({ id: 7, eventCode: 'ROCK-2031', name: 'Rock Night', venue: 'City Arena' });
 
@@ -105,11 +109,24 @@ describe('AdminEventPage', () => {
     expect(stat('Revenue')).toHaveTextContent('₹2,497.50');
   });
 
+  it('exports the bookings as a CSV file named after the event', async () => {
+    renderPage(adminWith([RAVI, ASHA]));
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Export CSV' }));
+
+    const event = { id: ROCK.id, eventCode: 'ROCK-2031', name: 'Rock Night' };
+    expect(downloadCsv).toHaveBeenCalledWith(
+      'ROCK-2031-bookings.csv',
+      bookingsToCsv([RAVI, ASHA].map((booking) => ({ ...booking, event }))),
+    );
+  });
+
   it('says so when nobody has booked yet', async () => {
     renderPage(adminWith([]));
 
     expect(await screen.findByText('No bookings yet')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Export CSV' })).not.toBeInTheDocument();
     expect(stat('Tickets sold')).toHaveTextContent('0');
   });
 
