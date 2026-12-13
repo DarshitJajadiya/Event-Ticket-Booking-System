@@ -33,8 +33,9 @@ describe('PUT /api/events/:id', () => {
   describe('as an admin', () => {
     it('updates the given fields, leaves the rest unchanged and returns the event', async () => {
       const startsAt = daysFromNow(40);
+      const endsAt = daysFromNow(40.5);
 
-      const res = await updateEvent(eventId, { name: 'Rock Night Encore', ticketPrice: 650.25, startsAt });
+      const res = await updateEvent(eventId, { name: 'Rock Night Encore', ticketPrice: 650.25, startsAt, endsAt });
 
       expect(res.status).toBe(200);
       expect(res.body.event).toMatchObject({
@@ -45,10 +46,36 @@ describe('PUT /api/events/:id', () => {
         ticketPrice: 650.25,
         seatsAvailable: 100,
         startsAt,
+        endsAt,
       });
       const row = await getRow(eventId);
       expect(row.name).toBe('Rock Night Encore');
       expect(row.ticket_price).toBe('650.25');
+    });
+
+    it('can change only the end time, if it stays after the stored start', async () => {
+      const endsAt = daysFromNow(11);
+
+      const res = await updateEvent(eventId, { endsAt });
+
+      expect(res.status).toBe(200);
+      expect(res.body.event.endsAt).toBe(endsAt);
+    });
+
+    it.each([
+      ['the end is moved before the stored start', { endsAt: daysFromNow(5) }],
+      ['the start is moved after the stored end', { startsAt: daysFromNow(20) }],
+      ['both are sent and the end is before the start', { startsAt: daysFromNow(20), endsAt: daysFromNow(19) }],
+    ])('returns 400 on endsAt when %s, and changes nothing', async (_case, body) => {
+      const before = await getRow(eventId);
+
+      const res = await updateEvent(eventId, body);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.details).toEqual({ endsAt: 'End must be after the start' });
+      const after = await getRow(eventId);
+      expect(after.starts_at).toEqual(before.starts_at);
+      expect(after.ends_at).toEqual(before.ends_at);
     });
 
     it('can change the event code to a new unique code', async () => {

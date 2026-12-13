@@ -5,11 +5,33 @@ import { ApiError } from '../api/client';
 import AdminPage from './AdminPage';
 import { toDateTimeLocal } from '../events/eventForm';
 import { formatEventSchedule } from '../events/format';
-import { makeEvent } from '../test/fixtures';
+import { makeEvent, makeManagedEvent } from '../test/fixtures';
 import { ADMIN, asRendered, renderWithRoutes, signedInClient } from '../test/utils';
 
-const ROCK = makeEvent({ id: 1, eventCode: 'ROCK-2031', name: 'Rock Night', seatsAvailable: 42 });
-const JAZZ = makeEvent({ id: 2, eventCode: 'JAZZ-2031', name: 'Jazz Brunch', venue: 'Blue Room', ticketPrice: 0 });
+const ROCK = makeManagedEvent({
+  id: 1,
+  eventCode: 'ROCK-2031',
+  name: 'Rock Night',
+  seatsAvailable: 42,
+  ticketsSold: 5,
+  confirmedBookings: 2,
+  revenue: 2497.5,
+});
+const JAZZ = makeManagedEvent({ id: 2, eventCode: 'JAZZ-2031', name: 'Jazz Brunch', venue: 'Blue Room', ticketPrice: 0 });
+const SOLD_OUT = makeManagedEvent({ id: 3, eventCode: 'SOLD-2031', name: 'Sold Out Show', seatsAvailable: 0, ticketsSold: 50 });
+const LAST_YEAR = makeManagedEvent({
+  id: 4,
+  eventCode: 'OLD-2025',
+  name: 'Old Gig',
+  startsAt: '2025-03-01T13:00:00.000Z',
+  endsAt: '2025-03-01T16:00:00.000Z',
+  ticketsSold: 30,
+  confirmedBookings: 12,
+  revenue: 14985,
+});
+
+const UPCOMING_PATH = '/admin/events?when=upcoming';
+const PAST_PATH = '/admin/events?when=past';
 
 function renderAdmin(client) {
   renderWithRoutes(<Route path="/admin" element={<AdminPage />} />, { client, route: '/admin' });
@@ -21,6 +43,15 @@ function adminWithEvents(...events) {
   client.get.mockResolvedValue({ events });
   return client;
 }
+
+/** Answers the Upcoming and Past tabs with their own lists. */
+function adminWithTabs({ upcoming = [], past = [] }) {
+  const client = signedInClient(ADMIN);
+  client.get.mockImplementation(async (path) => ({ events: path === PAST_PATH ? past : upcoming }));
+  return client;
+}
+
+const tab = (name) => screen.getByRole('button', { name });
 
 const row = (code) => screen.getByRole('row', { name: new RegExp(code) });
 const dialog = (name) => screen.getByRole('dialog', { name });
@@ -38,18 +69,31 @@ async function fillNewEvent() {
 
 describe('AdminPage', () => {
   describe('the events table', () => {
-    it('lists every upcoming event with its code, venue, price and seats', async () => {
+    it('lists every upcoming event with its code, venue, price, tickets sold of capacity and revenue', async () => {
       const client = renderAdmin(adminWithEvents(ROCK, JAZZ));
 
       await screen.findByRole('heading', { name: 'Manage events' });
       const rock = await screen.findByRole('row', { name: /ROCK-2031/ });
-      expect(client.get).toHaveBeenCalledWith('/events');
+      expect(client.get).toHaveBeenCalledWith(UPCOMING_PATH);
       expect(within(rock).getByText('Rock Night')).toBeInTheDocument();
       expect(within(rock).getByText('City Arena')).toBeInTheDocument();
       expect(within(rock).getByText('₹499.50')).toBeInTheDocument();
-      expect(within(rock).getByText('42')).toBeInTheDocument();
+      // Capacity is what is left plus what was sold: 42 + 5.
+      expect(within(rock).getByText('5 / 47')).toBeInTheDocument();
+      expect(within(rock).getByText('₹2,497.50')).toBeInTheDocument();
       expect(within(rock).getByText(asRendered(formatEventSchedule(ROCK.startsAt, ROCK.endsAt)))).toBeInTheDocument();
       expect(within(row('JAZZ-2031')).getByText('Free')).toBeInTheDocument();
+      expect(within(row('JAZZ-2031')).getByText('₹0.00')).toBeInTheDocument();
+    });
+
+    it('marks a sold-out event', async () => {
+      renderAdmin(adminWithEvents(SOLD_OUT, ROCK));
+
+      const soldOut = await screen.findByRole('row', { name: /SOLD-2031/ });
+
+      expect(within(soldOut).getByText('50 / 50')).toBeInTheDocument();
+      expect(within(soldOut).getByText('Sold out')).toBeInTheDocument();
+      expect(within(row('ROCK-2031')).queryByText('Sold out')).not.toBeInTheDocument();
     });
 
     it('links each event to the list of who booked it', async () => {
@@ -88,10 +132,67 @@ describe('AdminPage', () => {
     });
   });
 
+  describe('upcoming and past events', () => {
+    it('starts on Upcoming', async () => {
+      renderAdmin(adminWithTabs({ upcoming: [ROCK], past: [LAST_YEAR] }));
+
+      await screen.findByRole('row', { name: /ROCK-2031/ });
+
+      expect(tab('Upcoming')).toHaveAttribute('aria-pressed', 'true');
+      expect(tab('Past')).toHaveAttribute('aria-pressed', 'false');
+      expect(screen.queryByRole('row', { name: /OLD-2025/ })).not.toBeInTheDocument();
+    });
+
+    it('switches to past events and back', async () => {
+      const client = renderAdmin(adminWithTabs({ upcoming: [ROCK], past: [LAST_YEAR] }));
+      await screen.findByRole('row', { name: /ROCK-2031/ });
+
+      await userEvent.click(tab('Past'));
+
+      const old = await screen.findByRole('row', { name: /OLD-2025/ });
+      expect(client.get).toHaveBeenLastCalledWith(PAST_PATH);
+      expect(tab('Past')).toHaveAttribute('aria-pressed', 'true');
+      expect(within(old).getByText('30 / 72')).toBeInTheDocument();
+      expect(within(old).getByText('₹14,985.00')).toBeInTheDocument();
+      expect(screen.queryByRole('row', { name: /ROCK-2031/ })).not.toBeInTheDocument();
+
+      await userEvent.click(tab('Upcoming'));
+
+      expect(await screen.findByRole('row', { name: /ROCK-2031/ })).toBeInTheDocument();
+    });
+
+    it('keeps past events read-only, but their bookings can still be viewed', async () => {
+      renderAdmin(adminWithTabs({ past: [LAST_YEAR] }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Past' }));
+
+      const old = await screen.findByRole('row', { name: /OLD-2025/ });
+
+      expect(within(old).queryByRole('button')).not.toBeInTheDocument();
+      expect(within(old).getByRole('link', { name: 'View bookings for Old Gig' })).toHaveAttribute(
+        'href',
+        '/admin/events/4',
+      );
+    });
+
+    it('says when there are no past events', async () => {
+      renderAdmin(adminWithTabs({ upcoming: [ROCK] }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Past' }));
+
+      expect(await screen.findByText('No past events')).toBeInTheDocument();
+    });
+  });
+
   describe('creating an event', () => {
     it('sends the new event and adds it to the table', async () => {
       const client = adminWithEvents(ROCK);
-      const created = makeEvent({ id: 9, eventCode: 'FILM-2031', name: 'Film Festival', venue: 'Grand Cinema' });
+      // The API returns the plain event, without sales figures.
+      const created = makeEvent({
+        id: 9,
+        eventCode: 'FILM-2031',
+        name: 'Film Festival',
+        venue: 'Grand Cinema',
+        seatsAvailable: 80,
+      });
       client.post.mockResolvedValue({ event: created });
       renderAdmin(client);
       await screen.findByRole('row', { name: /ROCK-2031/ });
@@ -111,7 +212,8 @@ describe('AdminPage', () => {
         ticketPrice: 250,
         seatsAvailable: 80,
       });
-      expect(await screen.findByRole('row', { name: /FILM-2031/ })).toBeInTheDocument();
+      const film = await screen.findByRole('row', { name: /FILM-2031/ });
+      expect(within(film).getByText('0 / 80')).toBeInTheDocument();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.getByRole('status')).toHaveTextContent('Film Festival created');
     });
@@ -179,6 +281,23 @@ describe('AdminPage', () => {
       expect(screen.getByRole('status')).toHaveTextContent('Rock Night Live updated');
     });
 
+    it('keeps the sales figures, which the update response does not include', async () => {
+      const client = adminWithEvents(ROCK);
+      const plainEvent = makeEvent({ id: 1, eventCode: 'ROCK-2031', name: 'Rock Night Live', seatsAvailable: 42 });
+      client.put.mockResolvedValue({ event: plainEvent });
+      renderAdmin(client);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Edit Rock Night' }));
+      const name = screen.getByLabelText('Name');
+      await userEvent.clear(name);
+      await userEvent.type(name, 'Rock Night Live');
+      await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+      expect(await within(row('ROCK-2031')).findByText('Rock Night Live')).toBeInTheDocument();
+      expect(within(row('ROCK-2031')).getByText('5 / 47')).toBeInTheDocument();
+      expect(within(row('ROCK-2031')).getByText('₹2,497.50')).toBeInTheDocument();
+    });
+
     it('just closes when nothing was changed', async () => {
       const client = renderAdmin(adminWithEvents(ROCK));
 
@@ -202,20 +321,36 @@ describe('AdminPage', () => {
   });
 
   describe('deleting an event', () => {
-    it('asks first, warns that bookings go too, then removes the row', async () => {
+    it('asks first, saying how many bookings go with it, then removes the row', async () => {
       const client = adminWithEvents(ROCK, JAZZ);
       client.delete.mockResolvedValue(null);
       renderAdmin(client);
 
       await userEvent.click(await screen.findByRole('button', { name: 'Delete Rock Night' }));
       const confirm = dialog('Delete Rock Night?');
-      expect(confirm).toHaveTextContent(/bookings for this event will be deleted too/i);
+      expect(confirm).toHaveTextContent("2 bookings (5 tickets) will be deleted with it. This can't be undone.");
       await userEvent.click(within(confirm).getByRole('button', { name: 'Delete event' }));
 
       expect(client.delete).toHaveBeenCalledWith('/events/1');
       expect(await screen.findByRole('status')).toHaveTextContent('Rock Night deleted');
       expect(screen.queryByRole('row', { name: /ROCK-2031/ })).not.toBeInTheDocument();
       expect(row('JAZZ-2031')).toBeInTheDocument();
+    });
+
+    it('says so when nobody has booked the event yet', async () => {
+      renderAdmin(adminWithEvents(JAZZ));
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete Jazz Brunch' }));
+
+      expect(dialog('Delete Jazz Brunch?')).toHaveTextContent("Nobody has booked it yet. This can't be undone.");
+    });
+
+    it('uses the singular for a single booking and ticket', async () => {
+      renderAdmin(adminWithEvents(makeManagedEvent({ id: 5, name: 'Solo Show', ticketsSold: 1, confirmedBookings: 1 })));
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete Solo Show' }));
+
+      expect(dialog('Delete Solo Show?')).toHaveTextContent('1 booking (1 ticket) will be deleted with it.');
     });
 
     it('keeps the event and explains when the delete fails', async () => {

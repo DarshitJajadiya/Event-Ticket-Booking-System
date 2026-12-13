@@ -29,7 +29,7 @@ describe('GET /api/bookings/me', () => {
     const second = await insertEvent({ eventCode: 'SECOND', name: 'Second Show' });
     await bookTickets(app, first, { tickets: 1 }, sessions.userAuth).expect(201);
     await bookTickets(app, second, { tickets: 2 }, sessions.userAuth).expect(201);
-    await bookTickets(app, first, { tickets: 4 }, sessions.adminAuth).expect(201);
+    await insertBooking({ userId: sessions.adminId, eventId: first, tickets: 4 });
 
     const res = await myBookings();
 
@@ -45,6 +45,7 @@ describe('GET /api/bookings/me', () => {
       venue: 'Hall A',
       category: 'theatre',
       startsAt: expect.any(String),
+      endsAt: expect.any(String),
     });
   });
 

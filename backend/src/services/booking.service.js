@@ -10,18 +10,25 @@ const { parseEventId } = require('../validators/event.validator');
 const { validateTicketCount, parseBookingId } = require('../validators/booking.validator');
 const { ValidationError, ConflictError, ForbiddenError, NotFoundError } = require('../utils/errors');
 
+const ADMIN_BOOKING_MESSAGE = 'Admins manage events and cannot book tickets';
+
 function seatsLeftMessage(seats) {
   if (seats === 0) return 'This event is sold out';
   return `Only ${seats} ${seats === 1 ? 'seat' : 'seats'} available`;
 }
 
 /**
- * Books tickets for an upcoming event.
+ * Books tickets for an upcoming event. Only regular users book: admins run
+ * events, and their bookings would distort the sales figures.
+ * @param {{ id: number, role: string }} user the signed-in user
+ * @throws {ForbiddenError} the user is an admin
  * @throws {NotFoundError} unknown event
  * @throws {ValidationError} bad ticket count, or more tickets than seats available
  * @throws {ConflictError} the event has already started
  */
-async function bookTickets(eventIdParam, userId, body) {
+async function bookTickets(eventIdParam, user, body) {
+  if (user.role === 'admin') throw new ForbiddenError(ADMIN_BOOKING_MESSAGE);
+  const userId = user.id;
   const eventId = parseEventId(eventIdParam);
   const tickets = validateTicketCount(body);
 
@@ -45,6 +52,18 @@ async function bookTickets(eventIdParam, userId, body) {
 /** The user's bookings, newest first. */
 function listUserBookings(userId) {
   return bookingRepository.findByUser(userId);
+}
+
+/**
+ * An event and everyone's bookings for it, newest first. Works for past
+ * events too, so the admin keeps the record after an event has run.
+ * @throws {NotFoundError} unknown event
+ */
+async function listEventBookings(eventIdParam) {
+  const eventId = parseEventId(eventIdParam);
+  const event = await eventRepository.findById(eventId);
+  if (!event) throw new NotFoundError('Event not found');
+  return { event, bookings: await bookingRepository.findByEvent(eventId) };
 }
 
 /**
@@ -72,4 +91,4 @@ async function cancelBooking(bookingIdParam, userId) {
   });
 }
 
-module.exports = { bookTickets, listUserBookings, cancelBooking };
+module.exports = { bookTickets, listUserBookings, listEventBookings, cancelBooking };

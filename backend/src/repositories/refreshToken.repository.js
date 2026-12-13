@@ -41,9 +41,12 @@ async function revoke(tokenHash) {
   ]);
 }
 
-/** Revokes every active token of a user, ending all their sessions. */
-async function revokeAllForUser(userId) {
-  await db.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL', [
+/**
+ * Revokes every active token of a user, ending all their sessions.
+ * @param executor the pool, or a client inside a transaction
+ */
+async function revokeAllForUser(userId, executor = db) {
+  await executor.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL', [
     userId,
   ]);
 }

@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useAuthForm } from '../auth/useAuthForm';
 import { PASSWORD_MIN_LENGTH, validateRegistration } from '../auth/validation';
 import { APP_NAME } from '../brand';
+import { homePath } from '../routes/redirect';
 import { useToast } from '../toast/ToastContext';
 import AuthLayout from '../components/AuthLayout';
 import Button from '../components/Button';
@@ -21,7 +22,7 @@ export default function RegisterPage() {
   });
 
   if (status === 'loading') return <LoadingScreen />;
-  if (user) return <Navigate to="/events" replace />;
+  if (user) return <Navigate to={homePath(user)} replace />;
 
   const update = (event) => setValues({ ...values, [event.target.name]: event.target.value });
 

@@ -33,6 +33,23 @@ async function findById(id) {
   return toUser(rows[0]);
 }
 
+/** Finds a user by id, including the password hash for re-checking the password. */
+async function findByIdWithPasswordHash(id) {
+  const { rows } = await db.query(`SELECT ${PUBLIC_COLUMNS}, password_hash FROM users WHERE id = $1`, [id]);
+  return toUser(rows[0]);
+}
+
+/** Changes a user's display name. @returns the updated user, or null if there is no such user */
+async function updateName(id, name) {
+  const { rows } = await db.query(`UPDATE users SET name = $2 WHERE id = $1 RETURNING ${PUBLIC_COLUMNS}`, [id, name]);
+  return toUser(rows[0]);
+}
+
+/** @param executor the pool, or a client inside a transaction */
+async function updatePasswordHash(id, passwordHash, executor = db) {
+  await executor.query('UPDATE users SET password_hash = $2 WHERE id = $1', [id, passwordHash]);
+}
+
 /**
  * Inserts a user with the default "user" role. The role is never taken from
  * input here, so nobody can register themselves as an admin.
@@ -66,4 +83,13 @@ async function promoteToAdmin(id) {
   return toUser(rows[0]);
 }
 
-module.exports = { findByEmail, findById, create, createAdmin, promoteToAdmin };
+module.exports = {
+  findByEmail,
+  findById,
+  findByIdWithPasswordHash,
+  updateName,
+  updatePasswordHash,
+  create,
+  createAdmin,
+  promoteToAdmin,
+};

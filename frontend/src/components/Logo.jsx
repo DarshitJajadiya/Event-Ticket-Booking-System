@@ -1,10 +1,10 @@
 import { Link } from 'react-router';
 import { APP_NAME } from '../brand';
 
-/** The brand mark: a ticket stub, plus the wordmark. */
-export default function Logo({ inverted = false }) {
+/** The brand mark: a ticket stub, plus the wordmark. Links to `to`, the home page by default. */
+export default function Logo({ inverted = false, to = '/' }) {
   return (
-    <Link to="/" className="inline-flex items-center gap-2 font-bold tracking-tight">
+    <Link to={to} className="inline-flex items-center gap-2 font-bold tracking-tight">
       <svg viewBox="0 0 32 32" className="size-8" aria-hidden="true">
         <rect width="32" height="32" rx="8" fill={inverted ? '#fff' : '#4338ca'} />
         <path

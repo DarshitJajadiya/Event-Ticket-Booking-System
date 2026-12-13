@@ -27,6 +27,8 @@ beforeEach(async () => {
 
 afterAll(closeDatabase);
 
+const SAME_MOMENT = daysFromNow(10);
+
 describe('POST /api/events', () => {
   describe('as an admin with valid details', () => {
     it('creates the event and returns 201 with all its fields', async () => {
@@ -42,6 +44,7 @@ describe('POST /api/events', () => {
         venue: 'City Arena',
         category: 'concert',
         startsAt: body.startsAt,
+        endsAt: body.endsAt,
         ticketPrice: 499.5,
         seatsAvailable: 100,
         createdAt: expect.any(String),
@@ -100,6 +103,11 @@ describe('POST /api/events', () => {
       ['startsAt is missing', { startsAt: undefined }, 'startsAt'],
       ['startsAt is not a date', { startsAt: 'next friday' }, 'startsAt'],
       ['startsAt is in the past', { startsAt: daysFromNow(-1) }, 'startsAt'],
+      ['endsAt is missing', { endsAt: undefined }, 'endsAt'],
+      ['endsAt is not a date', { endsAt: 'next saturday' }, 'endsAt'],
+      ['endsAt is a date without a time', { endsAt: '2099-01-01' }, 'endsAt'],
+      ['endsAt is before startsAt', { startsAt: daysFromNow(10), endsAt: daysFromNow(9) }, 'endsAt'],
+      ['endsAt equals startsAt', { startsAt: SAME_MOMENT, endsAt: SAME_MOMENT }, 'endsAt'],
       ['ticketPrice is missing', { ticketPrice: undefined }, 'ticketPrice'],
       ['ticketPrice is negative', { ticketPrice: -1 }, 'ticketPrice'],
       ['ticketPrice is a string', { ticketPrice: '499' }, 'ticketPrice'],
@@ -122,7 +130,7 @@ describe('POST /api/events', () => {
 
       expect(res.status).toBe(400);
       expect(Object.keys(res.body.error.details).sort()).toEqual(
-        ['category', 'eventCode', 'name', 'seatsAvailable', 'startsAt', 'ticketPrice', 'venue'],
+        ['category', 'endsAt', 'eventCode', 'name', 'seatsAvailable', 'startsAt', 'ticketPrice', 'venue'],
       );
     });
   });

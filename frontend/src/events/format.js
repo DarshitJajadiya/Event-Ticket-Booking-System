@@ -12,10 +12,18 @@ const DATE_FORMAT = new Intl.DateTimeFormat('en-IN', {
   minute: '2-digit',
 });
 
+const DAY_FORMAT = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+
 export const EVENT_CATEGORIES = ['concert', 'conference', 'sports', 'theatre', 'comedy', 'workshop', 'other'];
 
+/** A sum of money, e.g. "₹1,498.50", including "₹0.00". */
+export function formatMoney(amount) {
+  return PRICE_FORMAT.format(amount);
+}
+
+/** A ticket price, where 0 means the event is free. */
 export function formatPrice(amount) {
-  return amount === 0 ? 'Free' : PRICE_FORMAT.format(amount);
+  return amount === 0 ? 'Free' : formatMoney(amount);
 }
 
 export function formatEventDate(iso) {
@@ -29,6 +37,11 @@ export function formatEventDate(iso) {
 export function formatEventSchedule(startsAt, endsAt) {
   if (!endsAt) return formatEventDate(startsAt);
   return DATE_FORMAT.formatRange(new Date(startsAt), new Date(endsAt));
+}
+
+/** A calendar day, e.g. "10 Dec 2026", for when a booking was made or cancelled. */
+export function formatDay(iso) {
+  return DAY_FORMAT.format(new Date(iso));
 }
 
 export function formatCategory(category) {

@@ -82,8 +82,13 @@ describe('POST /api/events/:id/book', () => {
       expect(await getSeats(eventId)).toBe(0);
     });
 
-    it('lets admins book too', async () => {
-      expect((await book({ tickets: 1 }, { auth: sessions.adminAuth })).status).toBe(201);
+    it('returns 403 for an admin, who manages events rather than attending them, and changes nothing', async () => {
+      const res = await book({ tickets: 1 }, { auth: sessions.adminAuth });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.message).toBe('Admins manage events and cannot book tickets');
+      expect(await getSeats(eventId)).toBe(10);
+      expect(await countBookings()).toBe(0);
     });
   });
 

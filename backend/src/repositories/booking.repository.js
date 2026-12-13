@@ -6,7 +6,7 @@ const db = require('../db');
 
 const BOOKING_WITH_EVENT = `
   SELECT b.id, b.tickets, b.total_price, b.status, b.booked_at, b.cancelled_at,
-         e.id AS event_id, e.event_code, e.name, e.venue, e.category, e.starts_at
+         e.id AS event_id, e.event_code, e.name, e.venue, e.category, e.starts_at, e.ends_at
   FROM bookings b
   JOIN events e ON e.id = b.event_id`;
 
@@ -29,6 +29,7 @@ function toBooking(row) {
       venue: row.venue,
       category: row.category,
       startsAt: row.starts_at.toISOString(),
+      endsAt: row.ends_at.toISOString(),
     },
   };
 }
@@ -63,6 +64,31 @@ async function findByUser(userId) {
 }
 
 /**
+ * Everyone's bookings for one event, newest first, each with the user who
+ * made it. Only the user's id, name and email are read, never the password hash.
+ */
+async function findByEvent(eventId) {
+  const { rows } = await db.query(
+    `SELECT b.id, b.tickets, b.total_price, b.status, b.booked_at, b.cancelled_at,
+            u.id AS user_id, u.name AS user_name, u.email AS user_email
+     FROM bookings b
+     JOIN users u ON u.id = b.user_id
+     WHERE b.event_id = $1
+     ORDER BY b.booked_at DESC, b.id DESC`,
+    [eventId],
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    tickets: row.tickets,
+    totalPrice: Number(row.total_price),
+    status: row.status,
+    bookedAt: row.booked_at.toISOString(),
+    cancelledAt: row.cancelled_at ? row.cancelled_at.toISOString() : null,
+    user: { id: row.user_id, name: row.user_name, email: row.user_email },
+  }));
+}
+
+/**
  * Locks the booking row until the transaction ends, so two cancellations of
  * the same booking run one after another.
  * @returns {{ id, userId, eventId, tickets, status, eventStartsAt: Date }} or null
@@ -91,4 +117,4 @@ async function markCancelled(id, client) {
   await client.query("UPDATE bookings SET status = 'cancelled', cancelled_at = NOW() WHERE id = $1", [id]);
 }
 
-module.exports = { create, findById, findByUser, lockById, markCancelled };
+module.exports = { create, findById, findByUser, findByEvent, lockById, markCancelled };

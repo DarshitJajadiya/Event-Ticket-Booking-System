@@ -11,6 +11,7 @@ const { runMigrations } = require('../../src/db/migrator');
 const UNIQUE_VIOLATION = '23505';
 const CHECK_VIOLATION = '23514';
 const FOREIGN_KEY_VIOLATION = '23503';
+const NOT_NULL_VIOLATION = '23502';
 
 let pool;
 let client;
@@ -58,6 +59,7 @@ async function insertEvent(overrides = {}) {
     venue: 'City Arena',
     category: 'concert',
     starts_at: '2099-01-01T19:00:00Z',
+    ends_at: '2099-01-01T22:00:00Z',
     ticket_price: '499.00',
     seats_available: 100,
     ...overrides,
@@ -137,6 +139,21 @@ describe('events table', () => {
     });
     expect(event.id).toEqual(expect.any(Number));
     expect(event.starts_at).toBeInstanceOf(Date);
+    expect(event.ends_at).toBeInstanceOf(Date);
+  });
+
+  it('requires an end time', async () => {
+    await expect(insertEvent({ ends_at: null })).rejects.toMatchObject({ code: NOT_NULL_VIOLATION });
+  });
+
+  it.each([
+    ['before the start', '2099-01-01T18:00:00Z'],
+    ['at the same moment as the start', '2099-01-01T19:00:00Z'],
+  ])('rejects an end time %s', async (_case, endsAt) => {
+    await expect(insertEvent({ ends_at: endsAt })).rejects.toMatchObject({
+      code: CHECK_VIOLATION,
+      constraint: 'events_ends_after_starts_check',
+    });
   });
 
   it('rejects a duplicate event code, ignoring letter case', async () => {

@@ -5,23 +5,9 @@
  * The access token goes in the JSON body; the refresh token only ever travels
  * in an httpOnly cookie, so page scripts (and XSS) cannot read it.
  */
-const config = require('../config/env');
 const authService = require('../services/auth.service');
 const sessionService = require('../services/session.service');
-
-const { name: REFRESH_COOKIE, path, sameSite, secure } = config.auth.refreshCookie;
-const refreshCookieOptions = { httpOnly: true, path, sameSite, secure };
-
-function setRefreshCookie(res, refreshToken) {
-  res.cookie(REFRESH_COOKIE, refreshToken, {
-    ...refreshCookieOptions,
-    maxAge: config.auth.refreshTokenTtlMs,
-  });
-}
-
-function clearRefreshCookie(res) {
-  res.clearCookie(REFRESH_COOKIE, refreshCookieOptions);
-}
+const { REFRESH_COOKIE, setRefreshCookie, clearRefreshCookie } = require('../utils/refreshCookie');
 
 async function register(req, res) {
   const user = await authService.register(req.body);

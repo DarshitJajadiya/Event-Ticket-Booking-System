@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider } from './auth/AuthContext';
 import AppLayout from './components/AppLayout';
+import AdminEventPage from './pages/AdminEventPage';
 import AdminPage from './pages/AdminPage';
 import BookingsPage from './pages/BookingsPage';
 import EventsPage from './pages/EventsPage';
@@ -20,14 +21,16 @@ export default function App() {
             <Route path="/register" element={<RegisterPage />} />
             <Route element={<ProtectedRoute />}>
               <Route element={<AppLayout />}>
-                <Route path="/events" element={<EventsPage />} />
-                <Route path="/bookings" element={<BookingsPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
-              </Route>
-            </Route>
-            <Route element={<ProtectedRoute role="admin" />}>
-              <Route element={<AppLayout />}>
-                <Route path="/admin" element={<AdminPage />} />
+                {/* Attendee pages: admins run events and never book, so they go to their console. */}
+                <Route element={<ProtectedRoute role="user" />}>
+                  <Route path="/events" element={<EventsPage />} />
+                  <Route path="/bookings" element={<BookingsPage />} />
+                </Route>
+                <Route element={<ProtectedRoute role="admin" />}>
+                  <Route path="/admin" element={<AdminPage />} />
+                  <Route path="/admin/events/:id" element={<AdminEventPage />} />
+                </Route>
               </Route>
             </Route>
             <Route path="*" element={<Navigate to="/events" replace />} />

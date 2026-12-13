@@ -15,6 +15,7 @@ const PRICE_QUERY_PATTERN = /^\d+(\.\d{1,2})?$/;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const CATEGORY_MESSAGE = `Category must be one of: ${EVENT_CATEGORIES.join(', ')}`;
+const ENDS_BEFORE_START_MESSAGE = 'End must be after the start';
 
 /** True if the number has at most two decimal places (tolerates float noise). */
 function hasAtMostTwoDecimals(value) {
@@ -57,6 +58,14 @@ const FIELD_CHECKS = {
     if (parsed.date.getTime() <= Date.now()) return { error: 'Start must be in the future' };
     return { value: parsed.date };
   },
+  endsAt(value) {
+    if (value === undefined) return { error: 'End date and time is required' };
+    const parsed = parseIsoDate(value);
+    if (!parsed || parsed.dateOnly) {
+      return { error: 'End must be an ISO 8601 date-time with a timezone, e.g. 2027-03-01T21:30:00Z' };
+    }
+    return { value: parsed.date };
+  },
   ticketPrice(value) {
     if (value === undefined) return { error: 'Ticket price is required' };
     if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > MAX_TICKET_PRICE) {
@@ -90,6 +99,12 @@ function checkFields(body, { partial }) {
     if (result.error) errors[field] = result.error;
     else values[field] = result.value;
   });
+
+  // When only one of the two is sent (an update), the database check compares
+  // it with the stored value instead (see event.service.js).
+  if (values.startsAt && values.endsAt && values.endsAt <= values.startsAt) {
+    errors.endsAt = ENDS_BEFORE_START_MESSAGE;
+  }
 
   if (Object.keys(errors).length > 0) throw new ValidationError(errors);
   return values;
@@ -162,4 +177,10 @@ function parseEventId(value) {
   return parseId(value, 'Event not found');
 }
 
-module.exports = { validateCreateEvent, validateUpdateEvent, validateSearchQuery, parseEventId };
+module.exports = {
+  ENDS_BEFORE_START_MESSAGE,
+  validateCreateEvent,
+  validateUpdateEvent,
+  validateSearchQuery,
+  parseEventId,
+};

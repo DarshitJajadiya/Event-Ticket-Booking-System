@@ -48,7 +48,7 @@ describe('ProtectedRoute', () => {
   it('sends an admin from attendee pages to the admin console', async () => {
     renderWithRoutes(routes, { client: signedInClient(ADMIN), route: '/bookings' });
 
-    expect(await screen.findByRole('heading', { name: 'Page /admin' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Admin dashboard' })).toBeInTheDocument();
   });
 
   it('lets anyone signed in into pages open to every role', async () => {

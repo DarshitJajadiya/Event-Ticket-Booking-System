@@ -19,6 +19,11 @@ export function makeEvent(overrides = {}) {
   };
 }
 
+/** An event as GET /admin/events returns it, with its sales figures. */
+export function makeManagedEvent(overrides = {}) {
+  return makeEvent({ ticketsSold: 0, confirmedBookings: 0, revenue: 0, ...overrides });
+}
+
 export function makeBooking(overrides = {}) {
   const id = overrides.id ?? nextId++;
   return {

@@ -17,6 +17,7 @@ router.get('/search', eventController.search);
 router.post('/', adminOnly, eventController.create);
 router.put('/:id', adminOnly, eventController.update);
 router.delete('/:id', adminOnly, eventController.remove);
+router.get('/:id/bookings', adminOnly, bookingController.listForEvent);
 router.post('/:id/book', bookingController.book);
 router.post('/:id/add-seats', adminOnly, eventController.addSeats);
 

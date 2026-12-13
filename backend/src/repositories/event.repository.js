@@ -4,7 +4,7 @@
 const db = require('../db');
 
 const COLUMNS =
-  'id, event_code, name, venue, category, starts_at, ticket_price, seats_available, created_at, updated_at';
+  'id, event_code, name, venue, category, starts_at, ends_at, ticket_price, seats_available, created_at, updated_at';
 
 /** API field name -> column name, for the fields an admin can set. */
 const WRITABLE_COLUMNS = {
@@ -13,6 +13,7 @@ const WRITABLE_COLUMNS = {
   venue: 'venue',
   category: 'category',
   startsAt: 'starts_at',
+  endsAt: 'ends_at',
   ticketPrice: 'ticket_price',
   seatsAvailable: 'seats_available',
 };
@@ -27,6 +28,7 @@ function toEvent(row) {
     venue: row.venue,
     category: row.category,
     startsAt: row.starts_at.toISOString(),
+    endsAt: row.ends_at.toISOString(),
     ticketPrice: Number(row.ticket_price),
     seatsAvailable: row.seats_available,
     createdAt: row.created_at.toISOString(),
@@ -50,6 +52,12 @@ async function create(fields, createdBy) {
      RETURNING ${COLUMNS}`,
     [...values, createdBy],
   );
+  return toEvent(rows[0]);
+}
+
+/** Any event by id, past or upcoming, or null if it does not exist. */
+async function findById(id) {
+  const { rows } = await db.query(`SELECT ${COLUMNS} FROM events WHERE id = $1`, [id]);
   return toEvent(rows[0]);
 }
 
@@ -127,4 +135,4 @@ async function remove(id) {
   return rowCount > 0;
 }
 
-module.exports = { create, findUpcoming, update, lockById, changeSeats, remove };
+module.exports = { create, findById, findUpcoming, update, lockById, changeSeats, remove };

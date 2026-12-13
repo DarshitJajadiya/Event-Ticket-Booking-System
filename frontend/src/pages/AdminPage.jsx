@@ -1,21 +1,17 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { useApiQuery } from '../api/useApiQuery';
 import Button from '../components/Button';
+import { buttonClass } from '../components/buttonStyles';
 import ErrorState from '../components/ErrorState';
 import LoadingScreen from '../components/LoadingScreen';
 import DeleteEventDialog from '../components/admin/DeleteEventDialog';
 import EventFormDialog from '../components/admin/EventFormDialog';
+import { cell, row, table, tbody, thead } from '../components/admin/tableStyles';
 import { formatCategory, formatEventSchedule, formatPrice } from '../events/format';
 import { useToast } from '../toast/ToastContext';
 
 const bySoonest = (a, b) => new Date(a.startsAt) - new Date(b.startsAt);
-
-/**
- * Cells label themselves on phones (data-label), where each row becomes a card;
- * from md up it is a normal table. One DOM for both, so nothing is duplicated.
- */
-const cell =
-  'flex items-start justify-between gap-4 py-1 text-sm before:font-medium before:text-slate-500 before:content-[attr(data-label)] md:table-cell md:px-4 md:py-3 md:align-middle md:before:content-none';
 
 export default function AdminPage() {
   const { status, data, error, reload, setData } = useApiQuery('/events');
@@ -39,7 +35,7 @@ export default function AdminPage() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Manage events</h1>
-          <p className="mt-1 text-slate-600">Create, edit and remove upcoming events. Change seats available from Edit.</p>
+          <p className="mt-1 text-slate-600">Create, edit and remove upcoming events, and see who has booked each one.</p>
         </div>
         <Button onClick={() => setDialog({ type: 'create' })} className="sm:self-auto">
           New event
@@ -59,8 +55,8 @@ export default function AdminPage() {
         )}
 
         {status === 'ready' && events.length > 0 && (
-          <table className="block w-full md:table md:overflow-hidden md:rounded-2xl md:border md:border-slate-200 md:bg-white md:shadow-sm">
-            <thead className="hidden bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500 md:table-header-group">
+          <table className={table}>
+            <thead className={thead}>
               <tr>
                 <th scope="col" className="px-4 py-3">Code</th>
                 <th scope="col" className="px-4 py-3">Event</th>
@@ -72,12 +68,9 @@ export default function AdminPage() {
                 </th>
               </tr>
             </thead>
-            <tbody className="block space-y-4 md:table-row-group md:space-y-0 md:divide-y md:divide-slate-100">
+            <tbody className={tbody}>
               {events.map((event) => (
-                <tr
-                  key={event.id}
-                  className="block rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:table-row md:rounded-none md:border-0 md:p-0 md:shadow-none"
-                >
+                <tr key={event.id} className={row}>
                   <td data-label="Code" className={cell}>
                     <span className="font-mono text-xs font-semibold text-slate-700">{event.eventCode}</span>
                   </td>
@@ -103,6 +96,13 @@ export default function AdminPage() {
                   </td>
                   <td className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3 md:mt-0 md:table-cell md:border-0 md:px-4 md:py-3 md:text-right">
                     <div className="flex flex-1 flex-wrap justify-end gap-2">
+                      <Link
+                        to={`/admin/events/${event.id}`}
+                        aria-label={`View bookings for ${event.name}`}
+                        className={buttonClass('secondary')}
+                      >
+                        Bookings
+                      </Link>
                       <Button variant="secondary" aria-label={`Edit ${event.name}`} onClick={() => setDialog({ type: 'edit', event })}>
                         Edit
                       </Button>

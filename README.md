@@ -6,12 +6,13 @@ A full-stack web application for discovering events, booking tickets, and managi
 
 - User registration and authentication
 - Secure login using JWT authentication
+- Profile page to update your name and change your password
 - Browse upcoming events
 - Search and filter events
 - Book tickets for available events
 - View personal booking history
 - Cancel eligible bookings
-- Admin dashboard for event management
+- Admin console for event management, including who booked each event (admins run events and do not book)
 - Manage event details and available seats
 
 ## Technology Stack
@@ -108,7 +109,7 @@ database automatically, so your development data is never touched.
 | Table      | Purpose | Key rules enforced by the database |
 |------------|---------|-------------------------------------|
 | `users`    | Accounts that can log in (`role` is `user` or `admin`) | Email unique (case-insensitive) |
-| `events`   | Code, name, venue, category, start time, ticket price, seats available | Event code unique (case-insensitive); price and seats never negative; known categories only |
+| `events`   | Code, name, venue, category, start and end time, ticket price, seats available | Event code unique (case-insensitive); ends after it starts; price and seats never negative; known categories only |
 | `bookings` | User, event, tickets, total price, booked at, status | At least 1 ticket; status `confirmed` or `cancelled`; `cancelled_at` set exactly when cancelled |
 
 Migrations live in `backend/database/migrations/` as plain, numbered SQL files.
@@ -124,13 +125,16 @@ All errors share one shape: `{ "error": { "message": "...", "details": { "<field
 | POST | `/api/auth/login` | Log in with `{ email, password }`. Returns a short-lived access token and sets the refresh token cookie. | 200 `{ accessToken, user }`, 400 missing fields, 401 invalid email or password |
 | POST | `/api/auth/refresh` | Uses the refresh cookie to issue a new access token, and rotates the refresh token. | 200 `{ accessToken, user }`, 401 missing, expired, revoked or reused token |
 | POST | `/api/auth/logout` | Revokes the current refresh token and clears the cookie. | 204 |
+| PATCH | `/api/users/me` | Change your name with `{ name }`. The email (your sign-in) and role cannot be changed; other fields are ignored. *Signed in.* | 200 `{ user }`, 400 invalid name |
+| PUT | `/api/users/me/password` | Change your password with `{ currentPassword, newPassword }`. Signs out every session, then starts a new one for the caller (new access token and refresh cookie). *Signed in.* | 200 `{ accessToken, user }`, 400 wrong current password, invalid new password or same as current |
 | GET | `/api/events` | Upcoming events, soonest first. *Signed in.* | 200 `{ events }` |
 | GET | `/api/events/search` | Upcoming events filtered by `name`, `venue` (partial, case-insensitive), `category`, `from`/`to` (dates; a date-only `to` includes that day), `minPrice`/`maxPrice`. Filters combine. *Signed in.* | 200 `{ events }`, 400 invalid filter |
-| POST | `/api/events` | Create an event. *Admin.* | 201 `{ event }`, 400 invalid input, 409 duplicate event code |
-| PUT | `/api/events/:id` | Update the fields sent. *Admin.* | 200 `{ event }`, 400, 404, 409 duplicate event code |
+| POST | `/api/events` | Create an event with `{ eventCode, name, venue, category, startsAt, endsAt, ticketPrice, seatsAvailable }`. `startsAt` must be in the future and `endsAt` after it (ISO 8601 with a timezone). *Admin.* | 201 `{ event }`, 400 invalid input, 409 duplicate event code |
+| PUT | `/api/events/:id` | Update the fields sent. Sending only one of `startsAt`/`endsAt` is checked against the stored other one. *Admin.* | 200 `{ event }`, 400 (including `endsAt` not after the start), 404, 409 duplicate event code |
 | DELETE | `/api/events/:id` | Delete an event and its bookings. *Admin.* | 204, 404 |
-| POST | `/api/events/:id/add-seats` | Add seats with `{ "seats": 50 }` (1 to 1,000,000). *Admin.* | 200 `{ event }`, 400, 404 |
-| POST | `/api/events/:id/book` | Book tickets with `{ "tickets": 2 }`. *Signed in.* | 201 `{ booking }`, 400 invalid count, more than seats available, or sold out, 404, 409 event already started |
+| POST | `/api/events/:id/add-seats` | Add seats with `{ "seats": 50 }` (1 to 1,000,000) in one atomic update. *Admin.* The admin screen sets seats from Edit instead. | 200 `{ event }`, 400, 404 |
+| POST | `/api/events/:id/book` | Book tickets with `{ "tickets": 2 }`. *Signed in, regular users only:* admins run events and do not book, so their bookings never distort the sales figures. | 201 `{ booking }`, 400 invalid count, more than seats available, or sold out, 403 admin, 404, 409 event already started |
+| GET | `/api/events/:id/bookings` | The event and everyone's bookings for it, newest first, each with the booker's `user: { id, name, email }`. Includes cancelled bookings and works for past events. *Admin.* | 200 `{ event, bookings }`, 404 |
 | GET | `/api/bookings/me` | The signed-in user's bookings, newest first, with event details and a `canCancel` flag. *Signed in.* | 200 `{ bookings }` |
 | POST | `/api/bookings/:id/cancel` | Cancel your own booking before the event starts; its tickets return to the event. *Signed in.* | 200 `{ booking }`, 403 not your booking, 404, 409 already cancelled or event started |
 
@@ -172,6 +176,9 @@ Event body (all fields required to create; any subset to update):
   is stored in the database.
 - **Rotation:** every refresh revokes the used token and issues a new one. If a revoked token is
   presented again, it may have been stolen, so all of that user's sessions are revoked.
+- **Password change:** revokes every refresh token of the user (all devices) and issues a fresh
+  session to the caller, so a stolen session cannot outlive the change. A wrong current password
+  is a `400` on that field, not a `401`, because the caller is authenticated.
 - **Protected routes:** require a valid access token (otherwise `401`). Admin-only routes also
   require the `admin` role (otherwise `403`).
 
@@ -185,8 +192,9 @@ npm install
 npm run dev               # http://localhost:5173
 ```
 
-Sign in with the admin account from `backend/.env` to manage events, or register a new account
-to browse and book.
+Sign in with the admin account from `backend/.env` to manage events and see who booked them, or
+register a new account to browse and book. Each role lands on its own home page: users on
+`/events`, the admin on `/admin`.
 
 The Vite dev server forwards `/api` to `http://localhost:5000`, so the browser sees a single origin
 and the `SameSite=Strict` refresh cookie works without any CORS setup. To point it at another API,
@@ -196,19 +204,22 @@ set `VITE_API_PROXY_TARGET`. `npm run build` writes a production build to `front
 
 | Route | Who | What it does |
 |-------|-----|--------------|
-| `/login`, `/register` | Everyone | Sign in or create an account. Fields are checked with the same rules as the API, and server errors show next to the field they belong to. |
-| `/events` | Signed in | Upcoming events as cards (1 to 4 columns depending on screen width). Search by name; filter by venue, category, date range and price. Sold-out and started events are marked and cannot be booked. Booking opens a dialog with a ticket stepper and live total. |
-| `/bookings` | Signed in | Your bookings with Confirmed / Cancelled / Past event badges. Cancel (after confirming) while the event has not started; the booking updates in place. |
-| `/admin` | Admin | Events table (stacked cards on phones). Create, edit (only changed fields are sent), add seats and delete (with a warning that its bookings go too). |
+| `/login`, `/register` | Everyone | Sign in or create an account (password entered once, with a show/hide eye button). Fields are checked with the same rules as the API, and server errors show next to the field they belong to. |
+| `/events` | Users | Upcoming events as cards (1 to 4 columns depending on screen width). Search by name; filter by venue, category, date range and price. Sold-out and started events are marked and cannot be booked. Booking opens a dialog with a ticket stepper and live total. |
+| `/bookings` | Users | Your bookings with Confirmed / Cancelled / Past event badges. Cancel (after confirming) while the event has not started; the booking updates in place. |
+| `/profile` | Signed in | Opened from the account menu (click your name, top right). Change your name (the email is shown but cannot be changed) and your password (current + new, each with a show/hide button). |
+| `/admin` | Admin | Events table (stacked cards on phones) showing when each event runs. Create and edit with start and end date-times (only changed fields are sent; seats available is changed here too), and delete (with a warning that its bookings go too). Each row links to its bookings. The admin's navigation shows only this console: admins don't book, so `/events` and `/bookings` redirect here. |
+| `/admin/events/:id` | Admin | One event's details; tickets sold, seats left, confirmed bookings and revenue (confirmed bookings only); and every booking with the booker's name and email, tickets, amount, status and booking date. Works for past events too. |
 
 #### How the frontend is organised
 
 ```text
 frontend/src/
 ├── api/          client.js (fetch wrapper + silent token refresh), useApiQuery.js (loading/error/retry)
-├── auth/         AuthContext (session state), form validation, shared form-submit hook
+├── auth/         AuthContext (session state and account actions), form validation, shared form-submit hook
+├── toast/        ToastProvider and useToast (success/error notifications)
 ├── routes/       ProtectedRoute (signed-in and admin-only routes)
-├── pages/        Login, Register, Events, Bookings, Admin
+├── pages/        Login, Register, Events, Bookings, Profile, Admin
 ├── components/   Layout, cards, dialogs, form fields (admin/ holds the admin dialogs)
 ├── events/       formatting, search query building, event form rules
 └── test/         test setup, fake API client, fixtures
@@ -218,21 +229,26 @@ frontend/src/
   `/api/auth/refresh` for a new one using the httpOnly cookie. When a request returns 401, the
   client refreshes once (concurrent requests share that refresh) and retries; if that fails, the
   user is signed out.
+- **Feedback:** the result of every action (sign in, booking cancelled, event saved, a server
+  refusal) appears as a toast that closes after 4 seconds, pauses while hovered or focused, and
+  can be dismissed. Field-level problems still show next to their field, and a page that fails to
+  load shows the reason with a "Try again" button.
 - **Validation** runs in the browser with the same rules and messages as the API, for quick
   feedback. The server still validates everything.
-- **Responsive and accessible:** designed mobile-first. The navbar collapses into a menu, dialogs
+- **Responsive and accessible:** designed mobile-first. The navbar collapses into a menu (the
+  account menu stays visible and follows the menu-button keyboard pattern), dialogs
   become bottom sheets on phones, and the admin table becomes cards. Buttons are at least 44px tall.
-  Form errors are linked to their fields, dialogs trap focus and close with Escape, and status
-  messages are announced to screen readers.
-- **Design:** an original "Seatwise" brand (indigo and coral). The layout uses common ticketing-site
+  Form errors are linked to their fields, dialogs trap focus and close with Escape, and toasts are
+  announced to screen readers (errors immediately, successes politely).
+- **Design:** an original "Evently" brand (indigo and coral), named in `src/brand.js`. The layout uses common ticketing-site
   patterns such as event cards, search filters and a booking dialog. No other site's branding or
   assets are used.
 
 ## Testing
 
 ```bash
-cd backend && npm test      # 241 tests against a separate PostgreSQL test database
-cd frontend && npm test     # 98 tests with React Testing Library
+cd backend && npm test      # 258 tests against a separate PostgreSQL test database
+cd frontend && npm test     # 127 tests with React Testing Library
 ```
 
 Both suites have a `test:coverage` script. The frontend also has `npm run lint`. Results,

@@ -24,7 +24,7 @@ export default function LoginPage() {
 
   if (status === 'loading') return <LoadingScreen />;
   // Covers both "already signed in" and "just signed in".
-  if (user) return <Navigate to={postLoginPath(location)} replace />;
+  if (user) return <Navigate to={postLoginPath(location, user)} replace />;
 
   const update = (event) => setValues({ ...values, [event.target.name]: event.target.value });
 

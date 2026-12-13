@@ -7,10 +7,8 @@ import DateTile from '../components/DateTile';
 import ErrorState from '../components/ErrorState';
 import LoadingScreen from '../components/LoadingScreen';
 import Modal from '../components/Modal';
-import { formatEventSchedule, formatPrice, formatTickets } from '../events/format';
+import { formatDay, formatEventSchedule, formatPrice, formatTickets } from '../events/format';
 import { useToast } from '../toast/ToastContext';
-
-const BOOKED_ON = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** The badge follows the API: canCancel is false once the event has started. */
 function bookingStatus(booking) {
@@ -99,8 +97,8 @@ function BookingCard({ booking, onCancel }) {
           </p>
           <p className="text-sm text-slate-600">{event.venue}</p>
           <p className="mt-2 text-xs text-slate-500">
-            Booked {BOOKED_ON.format(new Date(booking.bookedAt))}
-            {booking.cancelledAt && ` · Cancelled ${BOOKED_ON.format(new Date(booking.cancelledAt))}`}
+            Booked {formatDay(booking.bookedAt)}
+            {booking.cancelledAt && ` · Cancelled ${formatDay(booking.cancelledAt)}`}
           </p>
         </div>
       </div>
