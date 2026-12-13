@@ -7,12 +7,14 @@ import EventCard from '../components/EventCard';
 import FormField from '../components/FormField';
 import LoadingScreen from '../components/LoadingScreen';
 import { EVENT_CATEGORIES, formatCategory } from '../events/format';
-import { EMPTY_FILTERS, buildEventsPath, validateFilters } from '../events/search';
+import { EMPTY_FILTERS, buildEventsPath, hasFilters, sameFilters, validateFilters } from '../events/search';
 
 export default function EventsPage() {
   const [filters, setFilters] = useState(EMPTY_FILTERS);
+  // The filters behind the events shown. While the form still matches them,
+  // the Search button becomes Clear filters.
+  const [applied, setApplied] = useState(EMPTY_FILTERS);
   const [filterErrors, setFilterErrors] = useState({});
-  const [showFilters, setShowFilters] = useState(false);
   const [path, setPath] = useState('/events');
   const [bookingEvent, setBookingEvent] = useState(null);
   const { status, data, error, reload, refresh } = useApiQuery(path);
@@ -28,16 +30,21 @@ export default function EventsPage() {
     event.preventDefault();
     const errors = validateFilters(filters);
     setFilterErrors(errors);
-    if (Object.keys(errors).length === 0) load(buildEventsPath(filters));
+    if (Object.keys(errors).length > 0) return;
+    setApplied(filters);
+    load(buildEventsPath(filters));
   }
 
   function clearFilters() {
     setFilters(EMPTY_FILTERS);
+    setApplied(EMPTY_FILTERS);
     setFilterErrors({});
     load('/events');
   }
 
   const update = (event) => setFilters({ ...filters, [event.target.name]: event.target.value });
+  const filtered = hasFilters(applied);
+  const showClear = filtered && sameFilters(filters, applied);
 
   return (
     <>
@@ -46,39 +53,34 @@ export default function EventsPage() {
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Upcoming events</h1>
           <p className="mt-2 max-w-xl text-brand-100">Find something worth leaving the house for, and book in seconds.</p>
 
-          <form noValidate onSubmit={handleSearch} className="mt-8" role="search">
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <input
+          <form
+            noValidate
+            onSubmit={handleSearch}
+            role="search"
+            aria-label="Find events"
+            className="mt-8 rounded-2xl bg-white p-4 text-slate-900 shadow-lg sm:p-5"
+          >
+            <div className="grid grid-cols-2 gap-x-3 gap-y-4 md:grid-cols-6 lg:grid-cols-12 lg:items-start">
+              <FormField
+                label="Search events"
+                name="q"
                 type="search"
-                name="name"
-                aria-label="Search events"
-                placeholder="Search by event name"
-                value={filters.name}
+                value={filters.q}
                 onChange={update}
-                className="min-h-12 flex-1 rounded-xl border-0 bg-white px-4 text-base text-slate-900 shadow-sm placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-accent-400/50"
+                placeholder="Search by event or venue"
+                autoComplete="off"
+                enterKeyHint="search"
+                maxLength={100}
+                className="col-span-2 md:col-span-6 lg:col-span-8"
               />
-              <div className="flex gap-3">
-                <Button
-                  variant="secondary"
-                  className="flex-1 md:hidden"
-                  aria-expanded={showFilters}
-                  aria-controls="event-filters"
-                  onClick={() => setShowFilters((open) => !open)}
-                >
-                  Filters
-                </Button>
-                <Button type="submit" className="min-h-12 flex-1 bg-accent-500 px-6 hover:bg-accent-500/90 sm:flex-none">
-                  Search
-                </Button>
-              </div>
-            </div>
-
-            <div
-              id="event-filters"
-              className={`${showFilters ? 'grid' : 'hidden'} mt-4 gap-4 rounded-xl bg-white p-4 text-slate-900 shadow-sm sm:grid-cols-2 md:grid md:grid-cols-3 lg:grid-cols-6`}
-            >
-              <FormField label="Venue" name="venue" value={filters.venue} onChange={update} placeholder="Any venue" />
-              <FormField as="select" label="Category" name="category" value={filters.category} onChange={update}>
+              <FormField
+                as="select"
+                label="Category"
+                name="category"
+                value={filters.category}
+                onChange={update}
+                className="col-span-2 lg:col-span-4"
+              >
                 <option value="">All categories</option>
                 {EVENT_CATEGORIES.map((category) => (
                   <option key={category} value={category}>
@@ -86,14 +88,71 @@ export default function EventsPage() {
                   </option>
                 ))}
               </FormField>
-              <FormField label="From" name="from" type="date" value={filters.from} onChange={update} error={filterErrors.from} />
-              <FormField label="To" name="to" type="date" value={filters.to} onChange={update} error={filterErrors.to} />
-              <FormField label="Min price" name="minPrice" type="number" min="0" inputMode="decimal" value={filters.minPrice} onChange={update} error={filterErrors.minPrice} />
-              <FormField label="Max price" name="maxPrice" type="number" min="0" inputMode="decimal" value={filters.maxPrice} onChange={update} error={filterErrors.maxPrice} />
-              <div className="flex justify-end sm:col-span-2 md:col-span-3 lg:col-span-6">
-                <Button variant="ghost" onClick={clearFilters}>
-                  Clear filters
-                </Button>
+              <FormField
+                label="From"
+                name="from"
+                type="date"
+                value={filters.from}
+                onChange={update}
+                error={filterErrors.from}
+                className="col-span-2 min-w-0 sm:col-span-1 md:col-span-2 lg:col-span-3"
+              />
+              <FormField
+                label="To"
+                name="to"
+                type="date"
+                value={filters.to}
+                min={filters.from || undefined}
+                onChange={update}
+                error={filterErrors.to}
+                className="col-span-2 min-w-0 sm:col-span-1 md:col-span-2 lg:col-span-3"
+              />
+              <FormField
+                label="Min price"
+                name="minPrice"
+                type="number"
+                min="0"
+                inputMode="decimal"
+                placeholder="₹0"
+                value={filters.minPrice}
+                onChange={update}
+                error={filterErrors.minPrice}
+                className="min-w-0 md:col-span-2"
+              />
+              <FormField
+                label="Max price"
+                name="maxPrice"
+                type="number"
+                min="0"
+                inputMode="decimal"
+                placeholder="Any"
+                value={filters.maxPrice}
+                onChange={update}
+                error={filterErrors.maxPrice}
+                className="min-w-0 md:col-span-2"
+              />
+              {/* Lines up with the inputs from md up: space for a label (20px line + 6px gap). */}
+              <div className="col-span-2 md:pt-[26px]">
+                {/* Separate keys: a fresh button each time, rather than one fading between styles. */}
+                {showClear ? (
+                  <Button key="clear" variant="secondary" className="w-full" onClick={clearFilters}>
+                    <svg viewBox="0 0 20 20" className="size-4" fill="currentColor" aria-hidden="true">
+                      <path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z" />
+                    </svg>
+                    Clear filters
+                  </Button>
+                ) : (
+                  <Button key="search" type="submit" className="w-full">
+                    <svg viewBox="0 0 20 20" className="size-4" fill="currentColor" aria-hidden="true">
+                      <path
+                        fillRule="evenodd"
+                        d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.45 4.39l3.08 3.08a.75.75 0 1 1-1.06 1.06l-3.08-3.08A7 7 0 0 1 2 9Z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                    Search
+                  </Button>
+                )}
               </div>
             </div>
           </form>
@@ -108,7 +167,16 @@ export default function EventsPage() {
         {status === 'ready' && events.length === 0 && (
           <div className="mx-auto max-w-md py-16 text-center">
             <p className="text-lg font-semibold text-slate-900">No events match right now</p>
-            <p className="mt-1 text-slate-600">Try a different search, or clear the filters to see everything coming up.</p>
+            {filtered ? (
+              <>
+                <p className="mt-1 text-slate-600">Try a different search, or see everything coming up.</p>
+                <Button variant="secondary" className="mt-6" onClick={clearFilters}>
+                  Show all events
+                </Button>
+              </>
+            ) : (
+              <p className="mt-1 text-slate-600">New events are added all the time. Check back soon.</p>
+            )}
           </div>
         )}
 

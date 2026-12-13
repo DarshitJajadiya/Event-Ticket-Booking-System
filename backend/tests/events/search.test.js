@@ -1,9 +1,10 @@
 /**
  * GET /api/events/search (any signed-in user)
  *
- * Filters: name, venue (partial, case-insensitive), category, from/to (date
- * range on the start time), minPrice/maxPrice. Filters combine with AND and
- * only upcoming events are searched.
+ * Filters: q (part of the name or the venue), name, venue (partial,
+ * case-insensitive), category, from/to (date range on the start time),
+ * minPrice/maxPrice. Filters combine with AND and only upcoming events are
+ * searched.
  */
 const request = require('supertest');
 const { createApp } = require('../../src/app');
@@ -54,6 +55,36 @@ describe('GET /api/events/search', () => {
     expect(await searchNames({ venue: 'city' })).toEqual(['Rock Night', 'Cricket Final']);
   });
 
+  describe('q: one search box for the event name or the venue', () => {
+    it('matches part of the event name, ignoring letter case', async () => {
+      expect(await searchNames({ q: 'SUMMIT' })).toEqual(['Tech Summit']);
+    });
+
+    it('matches part of the venue', async () => {
+      expect(await searchNames({ q: 'stadium' })).toEqual(['Cricket Final']);
+    });
+
+    it('returns events matching either the name or the venue', async () => {
+      await insertEvent({ name: 'City Lights Gala', venue: 'Grand Hall', category: 'other', startsAt: daysFromNow(40) });
+
+      expect(await searchNames({ q: 'city' })).toEqual(['Rock Night', 'Cricket Final', 'City Lights Gala']);
+    });
+
+    it('combines with the other filters', async () => {
+      expect(await searchNames({ q: 'city', category: 'concert' })).toEqual(['Rock Night']);
+      expect(await searchNames({ q: 'city', maxPrice: 600 })).toEqual(['Rock Night']);
+    });
+
+    it('ignores a blank search', async () => {
+      expect(await searchNames({ q: '   ' })).toEqual(['Rock Night', 'Tech Summit', 'Cricket Final']);
+    });
+
+    it('treats % and _ as plain characters, not wildcards', async () => {
+      expect(await searchNames({ q: '%' })).toEqual([]);
+      expect(await searchNames({ q: '_' })).toEqual([]);
+    });
+  });
+
   it('filters by category', async () => {
     expect(await searchNames({ category: 'conference' })).toEqual(['Tech Summit']);
   });
@@ -86,6 +117,7 @@ describe('GET /api/events/search', () => {
   });
 
   it.each([
+    ['q is longer than 100 characters', { q: 'x'.repeat(101) }, 'q'],
     ['category is unknown', { category: 'karaoke' }, 'category'],
     ['from is not a date', { from: 'yesterday' }, 'from'],
     ['to is not a date', { to: '2027-13-45' }, 'to'],

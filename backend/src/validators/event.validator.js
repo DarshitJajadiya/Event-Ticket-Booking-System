@@ -124,9 +124,11 @@ function validateUpdateEvent(body = {}) {
   return values;
 }
 
+const SEARCH_TEXT_MAX_LENGTH = 100;
+
 /**
- * Validates search query parameters.
- * @returns {{ name?, venue?, category?, from?: Date, before?: Date, minPrice?, maxPrice? }}
+ * Validates search query parameters. `q` searches the name and the venue at once.
+ * @returns {{ q?, name?, venue?, category?, from?: Date, before?: Date, minPrice?, maxPrice? }}
  *   `before` is an exclusive upper bound: a date-only `to` covers that whole day.
  */
 function validateSearchQuery(query = {}) {
@@ -134,6 +136,9 @@ function validateSearchQuery(query = {}) {
   const filters = {};
   const text = (value) => (typeof value === 'string' ? value.trim() : '');
 
+  const q = text(query.q);
+  if (q.length > SEARCH_TEXT_MAX_LENGTH) errors.q = `Search must be at most ${SEARCH_TEXT_MAX_LENGTH} characters`;
+  else if (q) filters.q = q;
   if (text(query.name)) filters.name = text(query.name);
   if (text(query.venue)) filters.venue = text(query.venue);
 

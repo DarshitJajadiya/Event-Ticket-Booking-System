@@ -139,7 +139,7 @@ All errors share one shape: `{ "error": { "message": "...", "details": { "<field
 | PATCH | `/api/users/me` | Change your name with `{ name }`. The email (your sign-in) and role cannot be changed; other fields are ignored. *Signed in.* | 200 `{ user }`, 400 invalid name |
 | PUT | `/api/users/me/password` | Change your password with `{ currentPassword, newPassword }`. Signs out every session, then starts a new one for the caller (new access token and refresh cookie). *Signed in.* | 200 `{ accessToken, user }`, 400 wrong current password, invalid new password or same as current |
 | GET | `/api/events` | Upcoming events, soonest first. *Signed in.* | 200 `{ events }` |
-| GET | `/api/events/search` | Upcoming events filtered by `name`, `venue` (partial, case-insensitive), `category`, `from`/`to` (dates; a date-only `to` includes that day), `minPrice`/`maxPrice`. Filters combine. *Signed in.* | 200 `{ events }`, 400 invalid filter |
+| GET | `/api/events/search` | Upcoming events filtered by `q` (part of the event name or the venue, up to 100 characters), `name`, `venue` (partial, case-insensitive), `category`, `from`/`to` (dates; a date-only `to` includes that day), `minPrice`/`maxPrice`. Filters combine. *Signed in.* | 200 `{ events }`, 400 invalid filter (including `q` over 100 characters) |
 | POST | `/api/events` | Create an event with `{ eventCode, name, venue, category, startsAt, endsAt, ticketPrice, seatsAvailable }`. `startsAt` must be in the future and `endsAt` after it (ISO 8601 with a timezone). *Admin.* | 201 `{ event }`, 400 invalid input, 409 duplicate event code |
 | PUT | `/api/events/:id` | Update the fields sent. Sending only one of `startsAt`/`endsAt` is checked against the stored other one. *Admin.* | 200 `{ event }`, 400 (including `endsAt` not after the start), 404, 409 duplicate event code |
 | DELETE | `/api/events/:id` | Delete an event and its bookings. *Admin.* | 204, 404 |
@@ -260,7 +260,7 @@ set `VITE_API_PROXY_TARGET`. `npm run build` writes a production build to `front
 | Route | Who | What it does |
 |-------|-----|--------------|
 | `/login`, `/register` | Everyone | Sign in or create an account (password entered once, with a show/hide eye button). Fields are checked with the same rules as the API, and server errors show next to the field they belong to. |
-| `/events` | Users | Upcoming events as cards (1 to 4 columns depending on screen width). Search by name; filter by venue, category, date range and price. Sold-out and started events are marked and cannot be booked. Booking opens a step-by-step dialog: tickets (stepper and live total), your UPI ID (holds the seats, with a "payment request sent" toast), then the UTR, with a countdown for the time left. Once confirmed, the dialog shows the ticket with its QR code. |
+| `/events` | Users | Upcoming events as cards (1 to 4 columns depending on screen width). One filter card: a single search box for the event name or venue, then category, date range and price. After a search, the Search button turns into Clear filters; changing any filter turns it back into Search. A search with no results offers Show all events. Sold-out and started events are marked and cannot be booked. Booking opens a step-by-step dialog: tickets (stepper and live total), your UPI ID (holds the seats, with a "payment request sent" toast), then the UTR, with a countdown for the time left. Once confirmed, the dialog shows the ticket with its QR code. |
 | `/bookings` | Users | Your bookings with Awaiting payment / Confirmed / Cancelled / Expired / Past event badges. A held booking shows the time left and Complete payment; paying opens the ticket. A confirmed booking shows its ticket code and View ticket (the QR code), until the event ends. Cancel (after confirming) while the event has not started; the booking updates in place. |
 | `/profile` | Signed in | Opened from the account menu (click your name, top right). Change your name (the email is shown but cannot be changed) and your password (current + new, each with a show/hide button). |
 | `/admin` | Admin | Summary tiles (upcoming events, tickets sold, confirmed bookings, revenue across all events), then the events table (stacked cards on phones) with Upcoming and Past tabs, showing when each event runs, tickets sold of capacity (with a bar and a Sold out badge) and revenue. Past events are read-only. Create and edit with start and end date-times (only changed fields are sent; seats available is changed here too), and delete (the warning says how many bookings and tickets go with it). Each row links to its bookings. The admin's navigation shows only this console: admins don't book, so `/events` and `/bookings` redirect here. |
@@ -305,8 +305,8 @@ frontend/src/
 ## Testing
 
 ```bash
-cd backend && npm test      # 400 tests against a separate PostgreSQL test database
-cd frontend && npm test     # 220 tests with React Testing Library
+cd backend && npm test      # 407 tests against a separate PostgreSQL test database
+cd frontend && npm test     # 234 tests with React Testing Library
 ```
 
 Both suites have a `test:coverage` script. The frontend also has `npm run lint`. Results,

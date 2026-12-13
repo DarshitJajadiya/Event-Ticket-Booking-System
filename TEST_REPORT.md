@@ -4,21 +4,21 @@ Last run: 2026-12-13 on Windows 11, Node.js 22.15.0, PostgreSQL (local).
 
 | Suite | Runner | Test files | Tests | Result |
 |-------|--------|-----------:|------:|--------|
-| Backend API | Jest 30 + Supertest | 30 | 400 | All passed |
-| Frontend | Vitest 5 + React Testing Library | 25 | 220 | All passed |
-| **Total** | | **55** | **620** | **All passed** |
+| Backend API | Jest 30 + Supertest | 30 | 407 | All passed |
+| Frontend | Vitest 5 + React Testing Library | 26 | 234 | All passed |
+| **Total** | | **56** | **641** | **All passed** |
 
 ## How to reproduce
 
 ```bash
 # Backend: uses its own event_booking_system_test database, created automatically
 cd backend
-npm test                 # 400 tests
+npm test                 # 407 tests
 npm run test:coverage    # with coverage
 
 # Frontend: runs in jsdom with a fake API client, so no server is needed
 cd frontend
-npm test                 # 220 tests
+npm test                 # 234 tests
 npm run test:coverage    # with coverage
 npm run lint             # ESLint, including the React Hooks / React Compiler rules
 ```
@@ -27,8 +27,8 @@ npm run lint             # ESLint, including the React Hooks / React Compiler ru
 
 | Suite | Statements | Branches | Functions | Lines |
 |-------|-----------:|---------:|----------:|------:|
-| Backend | 95.73% (987/1031) | 85.02% (420/494) | 98.06% (203/207) | 96.73% (889/919) |
-| Frontend | 95.91% (869/906) | 90.86% (537/591) | 97.97% (290/296) | 97.04% (756/779) |
+| Backend | 95.76% (995/1039) | 85.20% (426/500) | 98.06% (203/207) | 96.75% (894/924) |
+| Frontend | 96.28% (881/915) | 91.45% (546/597) | 98.66% (295/299) | 97.20% (764/786) |
 
 ## Backend: what is tested
 
@@ -42,7 +42,7 @@ transactions and row locks are all exercised.
 | Sessions | `auth/login`, `auth/session` | Login, short-lived access token, refresh-token rotation, reuse of a revoked token revokes every session, logout |
 | Account | `users/account` | Name change (trimmed, validated; email and role in the body are ignored); password change checks the current password, rejects a same/short/too-long new one, signs out every session and returns a working new session |
 | Authorization | `middlewares/auth` | Missing, malformed and expired tokens (401); non-admins on admin routes (403) |
-| Events | `events/list`, `events/search`, `events/create`, `events/update`, `events/delete` | Upcoming events only, soonest first; every search filter alone and combined; validation of every field; end must be after start, also when an update moves only one of the two; duplicate codes (409); partial updates; deleting removes its bookings |
+| Events | `events/list`, `events/search`, `events/create`, `events/update`, `events/delete` | Upcoming events only, soonest first; one search (`q`) over the event name or venue, combined with other filters, blank ignored, `%`/`_` literal, at most 100 characters; every search filter alone and combined; validation of every field; end must be after start, also when an update moves only one of the two; duplicate codes (409); partial updates; deleting removes its bookings |
 | Bookings | `bookings/book`, `bookings/cancel`, `bookings/myBookings`, `bookings/addSeats` | Invalid and excessive ticket counts and invalid UPI IDs change nothing; a booking holds the seats for 10 minutes (or until the event starts); one open hold per user and event, also for two requests at once; free events are confirmed at once with no UPI ID and get a ticket code, while a hold has none; sold-out and already-started events; total = price × tickets with exact NUMERIC maths; **concurrent bookings never oversell**; admins cannot book (403, nothing changes); only the owner can cancel, held or paid, only once and only before the start; seats return on cancel; expired holds cannot be cancelled |
 | Payment | `bookings/pay`, `bookings/holds` | A valid UTR (or transaction ID) confirms the booking, issues a unique ticket code (kept if paid again) and queues the confirmation email with it; invalid UTRs (400); a UTR used before, an already paid, cancelled or expired booking (409); **two payments at once confirm once**; only the owner can pay; a hold that ran out is released when someone tries to pay it; the expiry sweep returns seats once, across events, even when two sweeps run at once; overdue holds are released before the next booking and shown as expired in My Bookings |
 | Email | `email/outbox`, `email/templates`, `email/mailer` | Emails are queued as pending, sent oldest first and marked sent, never sent twice (also with two workers at once); a failure is recorded and retried, then marked failed after 5 attempts; the QR code text survives the queue; the confirmation email's content (ticket code, inline QR image by `cid`, what to show at the entrance, My bookings link, Indian time labelled IST, rupees, free bookings, HTML escaped); SMTP when configured, else HTML files with the QR code embedded (development), else none; the QR code goes as an inline PNG attachment |
@@ -64,7 +64,8 @@ transactions and row locks are all exercised.
 | `events/format`, `components/EventCard` | 11 | Prices, seats left, start–end schedule (one or two dates), sold-out and started events can't be booked |
 | `components/BookingDialog` | 17 | Ticket stepper and live total, limits; UPI ID step (validation, back, server errors per field); the "payment request sent" toast and seat-hold countdown; UTR step (validation, server refusal beside the field, closed payment window); confirmation with the ticket and its QR code; free events skip payment |
 | `bookings/payment`, `bookings/useCountdown` | 24 | UPI ID and UTR rules matching the API, the m:ss countdown, a timer that stops at zero |
-| `pages/EventsPage` | 9 | List, loading/empty/error states, search and combined filters, invalid price range, holding seats refreshes the seats left |
+| `events/search` | 10 | Search path from the filters (`q` for event or venue, fixed order, blanks dropped), whether any filter is set, whether the form still matches the search shown, date and price range rules |
+| `pages/EventsPage` | 13 | List, loading/empty/error states; one box searching event or venue (button or Enter); combined filters; invalid price range; Search turns into Clear filters after a search and back when a filter changes; Clear resets every field; Show all events when nothing matches; holding seats refreshes the seats left |
 | `components/TicketPass` | 2 | Ticket code as text and as a QR code (an accessible image), with what to show at the entrance |
 | `pages/BookingsPage` | 15 | Status badges (including Awaiting payment and Expired), time left to pay, Complete payment with a UTR then the ticket opens, ticket code and View ticket on confirmed bookings until the event ends (none for cancelled, expired or held), UTR shown on paid bookings, Cancel only when allowed, confirmation step, in-place update, server refusals |
 | `events/eventForm` | 9 | Event validation matching the API, including end after start |

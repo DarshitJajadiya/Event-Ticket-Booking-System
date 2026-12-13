@@ -60,16 +60,19 @@ async function findById(id) {
 /**
  * Upcoming events (start time still in the future) matching every given
  * filter, soonest first. With no filters, returns all upcoming events.
- * @param {{ name?, venue?, category?, from?: Date, before?: Date, minPrice?, maxPrice? }} filters
+ * `q` matches part of the name or the venue.
+ * @param {{ q?, name?, venue?, category?, from?: Date, before?: Date, minPrice?, maxPrice? }} filters
  */
 async function findUpcoming(filters = {}) {
   const conditions = ['starts_at > NOW()'];
   const params = [];
+  // Every ? in `sql` stands for the same `value`.
   const addCondition = (sql, value) => {
     params.push(value);
-    conditions.push(sql.replace('?', `$${params.length}`));
+    conditions.push(sql.replaceAll('?', `$${params.length}`));
   };
 
+  if (filters.q) addCondition('(name ILIKE ? OR venue ILIKE ?)', `%${escapeLike(filters.q)}%`);
   if (filters.name) addCondition('name ILIKE ?', `%${escapeLike(filters.name)}%`);
   if (filters.venue) addCondition('venue ILIKE ?', `%${escapeLike(filters.venue)}%`);
   if (filters.category) addCondition('category = ?', filters.category);

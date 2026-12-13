@@ -59,59 +59,116 @@ describe('EventsPage', () => {
     expect(await screen.findByRole('heading', { name: 'Rock Night' })).toBeInTheDocument();
   });
 
-  it('searches by name', async () => {
-    const client = renderEvents(clientWithEvents({ events: [ROCK, JAZZ] }, { events: [JAZZ] }));
-    await screen.findByRole('heading', { name: 'Rock Night' });
+  describe('searching', () => {
+    const searchBox = () => screen.getByRole('searchbox', { name: 'Search events' });
 
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search events' }), 'jazz');
-    await userEvent.click(searchButton());
+    it('searches the event name and venue with one box', async () => {
+      const client = renderEvents(clientWithEvents({ events: [ROCK, JAZZ] }, { events: [JAZZ] }));
+      await screen.findByRole('heading', { name: 'Rock Night' });
 
-    expect(client.get).toHaveBeenLastCalledWith('/events/search?name=jazz');
-    expect(await screen.findByText('1 event')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Rock Night' })).not.toBeInTheDocument();
-  });
+      expect(searchBox()).toHaveAttribute('placeholder', 'Search by event or venue');
+      expect(screen.queryByLabelText('Venue')).not.toBeInTheDocument();
+      await userEvent.type(searchBox(), 'blue room');
+      await userEvent.click(searchButton());
 
-  it('combines every filter that has a value into one search', async () => {
-    const client = renderEvents(clientWithEvents({ events: [ROCK] }, { events: [ROCK] }));
-    await screen.findByRole('heading', { name: 'Rock Night' });
+      expect(client.get).toHaveBeenLastCalledWith('/events/search?q=blue+room');
+      expect(await screen.findByText('1 event')).toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: 'Rock Night' })).not.toBeInTheDocument();
+    });
 
-    await userEvent.type(screen.getByLabelText('Venue'), 'arena');
-    await userEvent.selectOptions(screen.getByLabelText('Category'), 'concert');
-    await userEvent.type(screen.getByLabelText('From'), '2031-03-01');
-    await userEvent.type(screen.getByLabelText('To'), '2031-03-31');
-    await userEvent.type(screen.getByLabelText('Min price'), '100');
-    await userEvent.type(screen.getByLabelText('Max price'), '600');
-    await userEvent.click(searchButton());
+    it('searches when Enter is pressed in the search box', async () => {
+      const client = renderEvents(clientWithEvents({ events: [ROCK] }, { events: [ROCK] }));
+      await screen.findByRole('heading', { name: 'Rock Night' });
 
-    expect(client.get).toHaveBeenLastCalledWith(
-      '/events/search?venue=arena&category=concert&from=2031-03-01&to=2031-03-31&minPrice=100&maxPrice=600',
-    );
-  });
+      await userEvent.type(searchBox(), 'rock{Enter}');
 
-  it('catches an impossible price range before searching', async () => {
-    const client = renderEvents(clientWithEvents({ events: [ROCK] }));
-    await screen.findByRole('heading', { name: 'Rock Night' });
+      expect(client.get).toHaveBeenLastCalledWith('/events/search?q=rock');
+    });
 
-    await userEvent.type(screen.getByLabelText('Min price'), '500');
-    await userEvent.type(screen.getByLabelText('Max price'), '100');
-    await userEvent.click(searchButton());
+    it('combines every filter that has a value into one search', async () => {
+      const client = renderEvents(clientWithEvents({ events: [ROCK] }, { events: [ROCK] }));
+      await screen.findByRole('heading', { name: 'Rock Night' });
 
-    expect(screen.getByLabelText('Max price')).toHaveAccessibleDescription('Max price must not be below min price');
-    expect(client.get).toHaveBeenCalledTimes(1);
-  });
+      await userEvent.type(searchBox(), 'arena');
+      await userEvent.selectOptions(screen.getByLabelText('Category'), 'concert');
+      await userEvent.type(screen.getByLabelText('From'), '2031-03-01');
+      await userEvent.type(screen.getByLabelText('To'), '2031-03-31');
+      await userEvent.type(screen.getByLabelText('Min price'), '100');
+      await userEvent.type(screen.getByLabelText('Max price'), '600');
+      await userEvent.click(searchButton());
 
-  it('clears the filters and shows every upcoming event again', async () => {
-    const client = renderEvents(clientWithEvents({ events: [ROCK, JAZZ] }, { events: [JAZZ] }, { events: [ROCK, JAZZ] }));
-    await screen.findByRole('heading', { name: 'Rock Night' });
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search events' }), 'jazz');
-    await userEvent.click(searchButton());
-    await screen.findByText('1 event');
+      expect(client.get).toHaveBeenLastCalledWith(
+        '/events/search?q=arena&category=concert&from=2031-03-01&to=2031-03-31&minPrice=100&maxPrice=600',
+      );
+    });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    it('catches an impossible price range before searching', async () => {
+      const client = renderEvents(clientWithEvents({ events: [ROCK] }));
+      await screen.findByRole('heading', { name: 'Rock Night' });
 
-    expect(screen.getByRole('searchbox', { name: 'Search events' })).toHaveValue('');
-    expect(client.get).toHaveBeenLastCalledWith('/events');
-    expect(await screen.findByText('2 events')).toBeInTheDocument();
+      await userEvent.type(screen.getByLabelText('Min price'), '500');
+      await userEvent.type(screen.getByLabelText('Max price'), '100');
+      await userEvent.click(searchButton());
+
+      expect(screen.getByLabelText('Max price')).toHaveAccessibleDescription('Max price must not be below min price');
+      expect(client.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers Search, not Clear, before anything has been searched', async () => {
+      renderEvents(clientWithEvents({ events: [ROCK] }));
+      await screen.findByRole('heading', { name: 'Rock Night' });
+
+      await userEvent.type(searchBox(), 'rock');
+
+      expect(searchButton()).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+    });
+
+    it('turns Search into Clear once a search is shown, and Clear resets everything', async () => {
+      const client = renderEvents(clientWithEvents({ events: [ROCK, JAZZ] }, { events: [JAZZ] }, { events: [ROCK, JAZZ] }));
+      await screen.findByRole('heading', { name: 'Rock Night' });
+      await userEvent.type(searchBox(), 'jazz');
+      await userEvent.selectOptions(screen.getByLabelText('Category'), 'concert');
+      await userEvent.click(searchButton());
+      await screen.findByText('1 event');
+
+      expect(screen.queryByRole('button', { name: 'Search' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+      expect(searchBox()).toHaveValue('');
+      expect(screen.getByLabelText('Category')).toHaveValue('');
+      expect(client.get).toHaveBeenLastCalledWith('/events');
+      expect(await screen.findByText('2 events')).toBeInTheDocument();
+      expect(searchButton()).toBeInTheDocument();
+    });
+
+    it('turns Clear back into Search when a filter is changed, so the new search can run', async () => {
+      const client = renderEvents(clientWithEvents({ events: [ROCK, JAZZ] }, { events: [JAZZ] }, { events: [ROCK] }));
+      await screen.findByRole('heading', { name: 'Rock Night' });
+      await userEvent.type(searchBox(), 'jazz');
+      await userEvent.click(searchButton());
+      await screen.findByText('1 event');
+
+      await userEvent.clear(searchBox());
+      await userEvent.type(searchBox(), 'rock');
+      await userEvent.click(searchButton());
+
+      expect(client.get).toHaveBeenLastCalledWith('/events/search?q=rock');
+      expect(await screen.findByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+    });
+
+    it('offers to clear the filters when a search finds nothing', async () => {
+      const client = renderEvents(clientWithEvents({ events: [ROCK] }, { events: [] }, { events: [ROCK] }));
+      await screen.findByRole('heading', { name: 'Rock Night' });
+      await userEvent.type(searchBox(), 'ballet');
+      await userEvent.click(searchButton());
+
+      expect(await screen.findByText(/no events match/i)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Show all events' }));
+
+      expect(client.get).toHaveBeenLastCalledWith('/events');
+      expect(await screen.findByRole('heading', { name: 'Rock Night' })).toBeInTheDocument();
+    });
   });
 
   it('books from a card and refreshes the seats left once they are held for payment', async () => {
